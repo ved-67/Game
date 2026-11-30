@@ -106,6 +106,7 @@ class MainActivity : Activity() {
         profileName = prefs.getString("nickname", "Trader") ?: "Trader"
         restoreHistory(prefs.getString("history", "[]") ?: "[]")
         restoreTransactions(prefs.getString("transactions", "[]") ?: "[]")
+        restoreMarketCache(prefs)
         seedShowcaseIfNeeded(prefs)
         buildShell()
         renderPage()
@@ -277,13 +278,14 @@ class MainActivity : Activity() {
         val prices = vertical()
         priceText = label(if (price > 0) formatPrice(price) else "Connecting…", 22f, white, true)
         prices.addView(priceText)
-        marketStatus = label("● Connecting to market", 10f, muted)
+        marketStatus = label(if (price > 0) "● Cached · Updating" else "● Connecting to market", 10f, if (price > 0) green else muted)
         prices.addView(marketStatus)
         priceRow.addView(prices, LinearLayout.LayoutParams(0, -2, 1f))
         priceRow.addView(label("UTC  " + SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()), 10f, muted))
         add(column, priceRow, dp(54))
 
         chart = CandleChart(this).apply { setBackgroundColor(bg) }
+        chart!!.setCandles(candles)
         add(column, chart!!, dp(390))
         val tf = horizontal().apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(2)) }
         intervals.forEach { value ->
@@ -484,7 +486,7 @@ class MainActivity : Activity() {
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         val titleRow = horizontal()
         titleRow.addView(label("My account", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        titleRow.addView(label("DEMO", 12f, green, true))
+        titleRow.addView(label(if (isShowcaseAccount) "SHOWCASE · SIMULATED" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
         c.addView(titleRow)
         c.addView(space(14))
         c.addView(label("Personal data", 16f, white, true))
@@ -537,8 +539,8 @@ class MainActivity : Activity() {
         c.addView(menuRow("Withdrawal", "›") { showVirtualFundsDialog() })
         c.addView(menuRow("Settings", "›") { page = "SETTINGS"; renderPage() })
         c.addView(space(18))
-        c.addView(label("DEMO ACCOUNT", 10f, muted, true))
-        c.addView(label("Balance and trades are simulated.", 11f, muted))
+        c.addView(label(if (isShowcaseAccount) "SHOWCASE ACCOUNT" else "DEMO ACCOUNT", 10f, Color.rgb(255, 190, 75), true))
+        c.addView(label("All balances, transactions and trade records shown here are simulated sample data.", 11f, muted))
         return scrollPage(c)
     }
 
@@ -741,6 +743,7 @@ class MainActivity : Activity() {
         }
         showcaseBalance = 50106.0
         prefs.edit().putBoolean("showcaseSeeded", true).putFloat("showcaseBalance", showcaseBalance.toFloat()).apply()
+        persist()
     }
 
     private fun formatMoney(amount: Double): String = (if (isShowcaseAccount) "₹" else "$") + fmt.format(amount)
@@ -790,6 +793,7 @@ class MainActivity : Activity() {
                     tickerLoading = false
                     marketPrices[symbol] = latest
                     marketValueViews[symbol]?.text = formatPrice(latest)
+                    persistMarketCache()
                     if (symbol != symbols[symbolIndex]) return@runOnUiThread
                     previousPrice = if (price == 0.0) latest else price
                     price = latest
@@ -832,6 +836,7 @@ class MainActivity : Activity() {
                     if (selectedInterval == interval && symbol == symbols[symbolIndex]) {
                         candles = result
                         chart?.setCandles(result)
+                        persistMarketCache()
                     }
                 }
             } catch (_: Exception) {
@@ -842,21 +847,51 @@ class MainActivity : Activity() {
 
     private fun fetchMarketSnapshot() {
         thread {
-            symbols.forEach { sym ->
-                try {
-                    val conn = URL("https://api.binance.com/api/v3/ticker/price?symbol=" + sym).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 3500
-                    conn.readTimeout = 3500
-                    val raw = conn.inputStream.bufferedReader().use { it.readText() }
-                    conn.disconnect()
-                    val value = JSONObject(raw).getDouble("price")
-                    runOnUiThread {
-                        marketPrices[sym] = value
-                        marketValueViews[sym]?.text = formatPrice(value)
-                    }
-                } catch (_: Exception) { /* Keep loading state for unavailable symbols. */ }
-            }
+            try {
+                val conn = URL("https://api.binance.com/api/v3/ticker/price").openConnection() as HttpURLConnection
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                conn.disconnect()
+                val wanted = symbols.toSet()
+                val updates = mutableMapOf<String, Double>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.getJSONObject(i)
+                    val sym = item.getString("symbol")
+                    if (sym in wanted) updates[sym] = item.getString("price").toDouble()
+                }
+                runOnUiThread {
+                    marketPrices.putAll(updates)
+                    updates.forEach { (sym, value) -> marketValueViews[sym]?.text = formatPrice(value) }
+                    persistMarketCache()
+                }
+            } catch (_: Exception) { /* Existing cached quotes remain visible. */ }
         }
+    }
+
+    private fun restoreMarketCache(prefs: android.content.SharedPreferences) {
+        try {
+            val obj = JSONObject(prefs.getString("marketCache", "{}") ?: "{}")
+            symbols.forEach { sym -> if (obj.has(sym)) marketPrices[sym] = obj.getDouble(sym) }
+            val arr = JSONArray(prefs.getString("candleCache", "[]") ?: "[]")
+            for (i in 0 until arr.length()) {
+                val c = arr.getJSONObject(i)
+                candles.add(Candle(c.getDouble("o"), c.getDouble("h"), c.getDouble("l"), c.getDouble("c")))
+            }
+            price = marketPrices[symbols[symbolIndex]] ?: 0.0
+            previousPrice = price
+        } catch (_: Exception) { /* First launch has no cached data yet. */ }
+    }
+
+    private fun persistMarketCache() {
+        val obj = JSONObject()
+        marketPrices.forEach { (key, value) -> obj.put(key, value) }
+        val arr = JSONArray()
+        candles.takeLast(80).forEach { c -> arr.put(JSONObject().put("o", c.open).put("h", c.high).put("l", c.low).put("c", c.close)) }
+        getSharedPreferences("quotexx_demo", MODE_PRIVATE).edit()
+            .putString("marketCache", obj.toString())
+            .putString("candleCache", arr.toString())
+            .apply()
     }
 
     private fun formatPrice(v: Double): String = if (v >= 1000) DecimalFormat("#,##0.00").format(v) else DecimalFormat("0.00000").format(v)
