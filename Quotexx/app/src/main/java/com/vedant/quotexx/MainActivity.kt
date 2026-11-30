@@ -323,17 +323,18 @@ class MainActivity : Activity() {
         val minus = label("−", 22f, white, true).apply { gravity = Gravity.CENTER }
         invest.addView(minus, LinearLayout.LayoutParams(dp(38), dp(43)))
         stakeText = label("$" + fmt.format(stake), 16f, white, true).apply { gravity = Gravity.CENTER }
+        stakeText?.text = formatMoney(stake)
         invest.addView(stakeText, LinearLayout.LayoutParams(0, dp(43), 1f))
         val plus = label("+", 22f, white, true).apply { gravity = Gravity.CENTER }
         invest.addView(plus, LinearLayout.LayoutParams(dp(38), dp(43)))
-        minus.setOnClickListener { stake = max(1.0, stake - 1.0); stakeText?.text = "$" + fmt.format(stake) }
-        plus.setOnClickListener { stake = min(1000.0, stake + 1.0); stakeText?.text = "$" + fmt.format(stake) }
+        minus.setOnClickListener { stake = max(1.0, stake - 1.0); stakeText?.text = formatMoney(stake) }
+        plus.setOnClickListener { stake = min(1000.0, stake + 1.0); stakeText?.text = formatMoney(stake) }
         right.addView(invest)
         row.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
         controls.addView(row)
         val payoutRow = horizontal().apply { setPadding(0, dp(8), 0, dp(5)) }
         payoutRow.addView(label("Payout", 12f, muted), LinearLayout.LayoutParams(0, -2, 1f))
-        payoutRow.addView(label(fmt.format(payout * 100) + "%  ·  $" + fmt.format(stake * (1.0 + payout)), 13f, white, true))
+        payoutRow.addView(label(fmt.format(payout * 100) + "%  ·  " + formatMoney(stake * (1.0 + payout)), 13f, white, true))
         controls.addView(payoutRow)
         val buttons = horizontal()
         val up = label("Buy   ↑", 16f, Color.WHITE, true).apply {
@@ -435,7 +436,7 @@ class MainActivity : Activity() {
                 val row = panelBox(12)
                 val top = horizontal()
                 top.addView(label(record.symbol, 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-                top.addView(label(if (record.result >= 0) "+" + fmt.format(record.result) else fmt.format(record.result), 14f, if (record.result >= 0) green else red, true))
+                top.addView(label((if (record.result >= 0) "+" else "−") + formatMoney(kotlin.math.abs(record.result)), 14f, if (record.result >= 0) green else red, true))
                 row.addView(top)
                 val detail = horizontal().apply { setPadding(0, dp(7), 0, 0) }
                 detail.addView(label(record.side + "  ·  " + formatPrice(record.entry) + " → " + formatPrice(record.exit), 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
@@ -755,8 +756,8 @@ class MainActivity : Activity() {
 
     private fun showAccountMenu() {
         val options = arrayOf(
-            (if (isShowcaseAccount) "✓  SHOWCASE · ₹50,106.00" else "   SHOWCASE · ₹50,106.00"),
-            (if (!isShowcaseAccount) "✓  DEMO · $10,000.00" else "   DEMO · $10,000.00")
+            (if (isShowcaseAccount) "✓  SHOWCASE · " else "   SHOWCASE · ") + "₹" + fmt.format(showcaseBalance),
+            (if (!isShowcaseAccount) "✓  DEMO · " else "   DEMO · ") + "$" + fmt.format(demoBalance)
         )
         AlertDialog.Builder(this).setTitle("Switch account")
             .setItems(options) { _, which ->
@@ -837,6 +838,8 @@ class MainActivity : Activity() {
                         candles = result
                         chart?.setCandles(result)
                         persistMarketCache()
+                    } else {
+                        handler.post { fetchCandles() }
                     }
                 }
             } catch (_: Exception) {
@@ -911,6 +914,11 @@ class MainActivity : Activity() {
             strokeWidth = dp(1).toFloat()
             pathEffect = DashPathEffect(floatArrayOf(dp(7).toFloat(), dp(5).toFloat()), 0f)
         }
+        private val expiryLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(205, 213, 228)
+            strokeWidth = dp(1).toFloat()
+            pathEffect = DashPathEffect(floatArrayOf(dp(6).toFloat(), dp(5).toFloat()), 0f)
+        }
         private var data: List<Candle> = emptyList()
 
         fun setCandles(items: List<Candle>) { data = items.toList(); invalidate() }
@@ -933,12 +941,15 @@ class MainActivity : Activity() {
             for (i in 0..4) {
                 val y = top + (bottom - top) * i / 4f
                 canvas.drawLine(left, y, right, y, grid)
-                canvas.drawText((4 - i).toString(), right + dp(7), y + dp(3), textPaint)
             }
             for (i in 0..5) {
                 val x = left + (right - left) * i / 5f
                 canvas.drawLine(x, top, x, bottom, grid)
             }
+            val expiryX = right - dp(38).toFloat()
+            canvas.drawLine(expiryX, top, expiryX, bottom, expiryLine)
+            val watermark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(18, 180, 190, 215); textSize = dp(78).toFloat(); typeface = Typeface.create("sans-serif", Typeface.BOLD) }
+            canvas.drawText("QX", left + dp(55), top + (bottom - top) * 0.55f, watermark)
             if (data.isEmpty()) {
                 canvas.drawText("Loading market data…", left + dp(12), h / 2f, textPaint)
                 return
@@ -960,11 +971,18 @@ class MainActivity : Activity() {
                 val y2 = y(min(candle.open, candle.close))
                 canvas.drawRect(x - candleWidth / 2f, y1, x + candleWidth / 2f, max(y1 + dp(2), y2), body)
             }
+            for (i in 0..4) {
+                val axisValue = high - range * i / 4.0
+                canvas.drawText(formatPrice(axisValue), right + dp(4), top + (bottom - top) * i / 4f + dp(3), textPaint)
+            }
             val last = data.last().close
             canvas.drawLine(left, y(last), right, y(last), currentLine)
-            textPaint.color = blue
-            textPaint.textSize = dp(11).toFloat()
-            canvas.drawText(formatPrice(last), right + dp(4), y(last) - dp(5), textPaint)
+            val markerY = y(last)
+            val pill = android.graphics.Paint(Paint.ANTI_ALIAS_FLAG).apply { color = blue }
+            canvas.drawRoundRect(right + dp(1).toFloat(), markerY - dp(11), w - dp(1).toFloat(), markerY + dp(11), dp(7).toFloat(), dp(7).toFloat(), pill)
+            textPaint.color = Color.WHITE
+            textPaint.textSize = dp(9).toFloat()
+            canvas.drawText(formatPrice(last), right + dp(5), markerY + dp(3), textPaint)
             textPaint.color = muted
             textPaint.textSize = dp(10).toFloat()
         }
