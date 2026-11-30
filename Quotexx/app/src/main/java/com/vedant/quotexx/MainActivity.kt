@@ -190,7 +190,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(11, 143, 86), 24)
             gravity = Gravity.CENTER_VERTICAL
         }
-        val bannerText = label("PRACTICE MODE  ·  VIRTUAL FUNDS ONLY", 11f, Color.WHITE, true)
+        val bannerText = label("PRACTICE", 11f, Color.WHITE, true)
         banner.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
         val close = label("×", 24f, Color.WHITE, false).apply { gravity = Gravity.CENTER }
         banner.addView(close, LinearLayout.LayoutParams(dp(28), dp(26)))
@@ -431,12 +431,14 @@ class MainActivity : Activity() {
             addView(label("Trades", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
             addView(label("SAMPLE", 10f, Color.rgb(255, 190, 75), true))
         })
-        c.addView(label("Virtual practice activity", 11f, muted))
+        c.addView(label("Trade history", 11f, muted))
         c.addView(space(10))
         val stats = horizontal()
-        stats.addView(statCard("TOTAL", completed.size.toString()), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginEnd = dp(4) })
-        stats.addView(statCard("WINS", completed.count { !it.idea && it.result > 0 }.toString()), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        stats.addView(statCard("LOSSES", completed.count { !it.idea && it.result < 0 }.toString()), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginStart = dp(4) })
+        val wins = completed.filter { !it.idea && it.result > 0 }
+        val losses = completed.filter { !it.idea && it.result < 0 }
+        stats.addView(statCard("TOTAL", completed.count { !it.idea }.toString()), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginEnd = dp(4) })
+        stats.addView(statCard("WON", "₹" + fmt.format(wins.sumOf { it.result })), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        stats.addView(statCard("LOST", "₹" + fmt.format(losses.sumOf { kotlin.math.abs(it.result) })), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginStart = dp(4) })
         c.addView(stats)
         c.addView(space(10))
         val filters = horizontal().apply { background = rounded(panel, 9); setPadding(dp(3), dp(3), dp(3), dp(3)) }
@@ -460,7 +462,7 @@ class MainActivity : Activity() {
             addView(label("No records in this filter", 13f, white, true))
             addView(label("Sample trades and saved paper ideas appear here.", 10f, muted))
         })
-        shown.take(100).forEach { record ->
+        shown.forEach { record ->
             val row = panelBox(10)
             val top = horizontal()
             top.addView(label(record.symbol + "  (SAMPLE)", 13f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
@@ -535,7 +537,7 @@ class MainActivity : Activity() {
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         val titleRow = horizontal()
         titleRow.addView(label("My account", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        titleRow.addView(label(if (isShowcaseAccount) "REAL · VIRTUAL FUNDS" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
+        titleRow.addView(label(if (isShowcaseAccount) "PRACTICE" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
         c.addView(titleRow)
         c.addView(space(14))
         c.addView(label("Personal data", 16f, white, true))
@@ -624,10 +626,10 @@ class MainActivity : Activity() {
     }
 
     private fun analyticsPage(): View {
-        val total = completed.size
-        val wins = completed.count { it.result > 0 }
-        val losses = completed.count { it.result < 0 }
-        val net = completed.sumOf { it.result }
+        val total = completed.count { !it.idea }
+        val wins = completed.count { !it.idea && it.result > 0 }
+        val losses = completed.count { !it.idea && it.result < 0 }
+        val net = completed.filter { !it.idea }.sumOf { it.result }
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         c.addView(horizontal().apply {
             addView(label("Analytics", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
@@ -642,8 +644,9 @@ class MainActivity : Activity() {
         c.addView(r)
         c.addView(space(8))
         c.addView(panelBox().apply {
-            addView(label("Net practice result", 11f, muted))
-            addView(label((if (net >= 0) "+" else "") + "$" + fmt.format(net), 24f, if (net >= 0) green else red, true))
+            addView(label("Net sample result", 11f, muted))
+            addView(label((if (net >= 0) "+" else "−") + "₹" + fmt.format(kotlin.math.abs(net)), 24f, if (net >= 0) green else red, true))
+            addView(label("Won ₹" + fmt.format(completed.filter { it.result > 0 }.sumOf { it.result }) + "   ·   Lost ₹" + fmt.format(completed.filter { it.result < 0 }.sumOf { kotlin.math.abs(it.result) }), 10f, muted))
         })
         return scrollPage(c)
     }
@@ -739,12 +742,12 @@ class MainActivity : Activity() {
 
     private fun persist() {
         val arr = JSONArray()
-        completed.take(100).forEach { t ->
+        completed.forEach { t ->
             arr.put(JSONObject().put("side", t.side).put("symbol", t.symbol).put("stake", t.stake)
                 .put("entry", t.entry).put("exit", t.exit).put("result", t.result).put("time", t.time).put("idea", t.idea))
         }
         val tx = JSONArray()
-        transactions.take(100).forEach { t ->
+        transactions.forEach { t ->
             tx.put(JSONObject().put("id", t.id).put("type", t.type).put("detail", t.detail).put("amount", t.amount).put("time", t.time))
         }
         getSharedPreferences("quotexx_demo", MODE_PRIVATE).edit()
@@ -790,7 +793,7 @@ class MainActivity : Activity() {
             TradeRecord("DOWN", "USD/JPY", 1000.0, 149.210, 149.260, -494.0, now - 1700000L)
         )
         completed.addAll(samples.sortedByDescending { it.time })
-        transactions.add(ShowcaseTransaction("SAMPLE-DEP-001", "Deposit", "Virtual top-up · Showcase", 10000.0, now - 8500000L))
+        transactions.add(ShowcaseTransaction("SAMPLE-DEP-001", "Deposit", "Sample showcase entry", 10000.0, now - 8500000L))
         samples.forEachIndexed { index, t ->
             transactions.add(ShowcaseTransaction("SAMPLE-PAY-00" + (index + 1), "Practice result", t.symbol + " · " + t.side, t.result, t.time))
         }
