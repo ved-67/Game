@@ -1,6 +1,7 @@
 package com.vedant.quotexx
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -40,6 +41,7 @@ class MainActivity : Activity() {
     private var payout = 0.82
     private var candles = mutableListOf<Candle>()
     private var positions = mutableListOf<Position>()
+    private val completed = mutableListOf<String>()
     private var priceLabel: TextView? = null
     private var changeLabel: TextView? = null
     private var connectionLabel: TextView? = null
@@ -51,6 +53,9 @@ class MainActivity : Activity() {
     private var historyBox: LinearLayout? = null
     private var selectedExpiry = 30L
     private val fmt = DecimalFormat("#,##0.00")
+    private val positionTicker = object : Runnable {
+        override fun run() { renderPositions(); handler.postDelayed(this, 1000) }
+    }
     private val tick = object : Runnable {
         override fun run() {
             fetchTicker()
@@ -66,6 +71,7 @@ class MainActivity : Activity() {
         buildScreen()
         fetchCandles()
         handler.post(tick)
+        handler.post(positionTicker)
     }
 
     private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false): TextView =
@@ -208,7 +214,6 @@ class MainActivity : Activity() {
         add(content, historyBox!!)
         add(content, space(14), dp(14))
         add(content, text("Recent activity", 16f, white, true), dp(28))
-        add(content, text("Your completed positions will appear here.", 12f, muted), dp(24))
 
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -359,13 +364,17 @@ class MainActivity : Activity() {
         historyBox?.removeAllViews()
         if (positions.isEmpty()) {
             historyBox?.addView(text("No open positions", 12f, muted).apply { setPadding(0, dp(8), 0, dp(8)) })
-            return
-        }
-        positions.forEach { p ->
+        } else positions.forEach { p ->
             val remaining = max(0L, (p.expiry - System.currentTimeMillis()) / 1000)
-            historyBox?.addView(text("${p.side}  ·  $${fmt.format(p.stake)}     Entry ${formatPrice(p.entry)}     ${remaining}s", 12f, if (p.side == "UP") green else red).apply {
+            historyBox?.addView(text("${p.side}  ·  ${fmt.format(p.stake)}     Entry ${formatPrice(p.entry)}     ${remaining}s", 12f, if (p.side == "UP") green else red).apply {
                 setPadding(0, dp(8), 0, dp(8))
             })
+        }
+        if (completed.isNotEmpty()) {
+            historyBox?.addView(text("RECENT", 10f, muted, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            completed.take(10).forEach { line ->
+                historyBox?.addView(text(line, 11f, white).apply { setPadding(0, dp(6), 0, dp(6)) })
+            }
         }
     }
 
