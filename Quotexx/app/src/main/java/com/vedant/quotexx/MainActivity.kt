@@ -29,6 +29,7 @@ import kotlin.math.min
 data class Candle(val open: Double, val high: Double, val low: Double, val close: Double)
 data class Position(val side: String, val symbol: String, val stake: Double, val entry: Double, val expiry: Long)
 data class TradeRecord(val side: String, val symbol: String, val stake: Double, val entry: Double, val exit: Double, val result: Double, val time: Long)
+data class ShowcaseTransaction(val id: String, val type: String, val detail: String, val amount: Double, val time: Long)
 
 class MainActivity : Activity() {
     private val bg = Color.rgb(27, 31, 46)
@@ -51,13 +52,23 @@ class MainActivity : Activity() {
     private var interval = "1m"
     private var price = 0.0
     private var previousPrice = 0.0
-    private var balance = 10000.0
+    private var isShowcaseAccount = true
+    private var demoBalance = 10000.0
+    private var showcaseBalance = 50106.0
+    private var balance: Double
+        get() = if (isShowcaseAccount) showcaseBalance else demoBalance
+        set(value) { if (isShowcaseAccount) showcaseBalance = value else demoBalance = value }
     private var payout = 0.81
     private var stake = 1.0
     private var durationIndex = 2
     private var candles = mutableListOf<Candle>()
     private val positions = mutableListOf<Position>()
     private val completed = mutableListOf<TradeRecord>()
+    private val transactions = mutableListOf<ShowcaseTransaction>()
+    private val marketPrices = mutableMapOf<String, Double>()
+    private val marketValueViews = mutableMapOf<String, TextView>()
+    private var tickerLoading = false
+    private var candlesLoading = false
     private var page = "TRADE"
     private var bannerVisible = true
     private var root: LinearLayout? = null
@@ -89,12 +100,18 @@ class MainActivity : Activity() {
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
         val prefs = getSharedPreferences("quotexx_demo", MODE_PRIVATE)
-        balance = prefs.getFloat("balance", 10000f).toDouble()
+        demoBalance = prefs.getFloat("demoBalance", 10000f).toDouble()
+        showcaseBalance = prefs.getFloat("showcaseBalance", 50106f).toDouble()
+        isShowcaseAccount = prefs.getBoolean("showcase", true)
         profileName = prefs.getString("nickname", "Trader") ?: "Trader"
         restoreHistory(prefs.getString("history", "[]") ?: "[]")
+        restoreTransactions(prefs.getString("transactions", "[]") ?: "[]")
+        seedShowcaseIfNeeded(prefs)
         buildShell()
         renderPage()
+        fetchTicker()
         fetchCandles()
+        fetchMarketSnapshot()
         handler.post(tickerTask)
         handler.post(clockTask)
     }
@@ -132,18 +149,19 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(10), dp(8))
             background = rounded(panel, 0)
         }
-        val demo = label("◆  DEMO", 13f, Color.rgb(255, 174, 58), true)
-        demo.setPadding(dp(9), dp(9), dp(11), dp(9))
+        val demo = label(if (isShowcaseAccount) "◈  SHOWCASE" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
+        demo.setPadding(dp(9), dp(9), dp(9), dp(9))
         demo.background = rounded(panel2, 9)
+        demo.setOnClickListener { showAccountMenu() }
         header.addView(demo)
         val balanceWrap = horizontal().apply {
-            setPadding(dp(12), 0, dp(8), 0)
+            setPadding(dp(9), 0, dp(6), 0)
             background = rounded(panel2, 9)
         }
-        balanceText = label("$" + fmt.format(balance), 17f, white, true)
+        balanceText = label(formatMoney(balance), 15f, white, true)
         balanceWrap.addView(balanceText)
         balanceWrap.addView(label("  ▾", 18f, white, true))
-        balanceWrap.setOnClickListener { showBalanceMenu() }
+        balanceWrap.setOnClickListener { showAccountMenu() }
         val lpBalance = LinearLayout.LayoutParams(0, dp(40), 1f)
         lpBalance.marginStart = dp(6)
         header.addView(balanceWrap, lpBalance)
@@ -151,7 +169,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             background = rounded(panel2, 9)
         }
-        header.addView(bell, LinearLayout.LayoutParams(dp(58), dp(40)).apply { marginStart = dp(6) })
+        header.addView(bell, LinearLayout.LayoutParams(dp(48), dp(40)).apply { marginStart = dp(5) })
+        val deposit = label("Deposit", 12f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(green, 8)
+            setOnClickListener { showVirtualFundsDialog() }
+        }
+        header.addView(deposit, LinearLayout.LayoutParams(dp(68), dp(40)).apply { marginStart = dp(5) })
         add(root!!, header, dp(56))
 
         val banner = horizontal().apply {
@@ -159,7 +183,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(11, 143, 86), 24)
             gravity = Gravity.CENTER_VERTICAL
         }
-        val bannerText = label("PRACTICE ACCOUNT  ·  VIRTUAL FUNDS", 12f, Color.WHITE, true)
+        val bannerText = label("SHOWCASE MODE  ·  SIMULATED BALANCE & ACTIVITY", 11f, Color.WHITE, true)
         banner.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
         val close = label("×", 24f, Color.WHITE, false).apply { gravity = Gravity.CENTER }
         banner.addView(close, LinearLayout.LayoutParams(dp(28), dp(26)))
@@ -218,6 +242,7 @@ class MainActivity : Activity() {
             "SIGNALS" -> simplePage("Signals", "No active signals", "Market signals will appear here when available.")
             "ACTIVITY" -> historyPage()
             "SETTINGS" -> settingsPage()
+            "PAYMENTS" -> paymentsPage()
             else -> tradePage()
         }
         frame.addView(body, FrameLayout.LayoutParams(-1, -1))
@@ -259,7 +284,7 @@ class MainActivity : Activity() {
         add(column, priceRow, dp(54))
 
         chart = CandleChart(this).apply { setBackgroundColor(bg) }
-        add(column, chart!!, dp(330))
+        add(column, chart!!, dp(390))
         val tf = horizontal().apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(2)) }
         intervals.forEach { value ->
             val item = label(value, 11f, if (interval == value) blue else muted, interval == value)
@@ -370,8 +395,10 @@ class MainActivity : Activity() {
             col.addView(label(sym.substring(0, sym.length - 4) + "/" + sym.substring(sym.length - 4), 14f, white, true))
             col.addView(label(names[sym] ?: sym, 10f, muted))
             row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
-            val value = if (index == symbolIndex && price > 0) formatPrice(price) else "Tap to view"
-            row.addView(label(value, 13f, white, true))
+            val value = marketPrices[sym]?.let { formatPrice(it) } ?: if (index == symbolIndex && price > 0) formatPrice(price) else "Loading…"
+            val valueView = label(value, 13f, white, true)
+            marketValueViews[sym] = valueView
+            row.addView(valueView)
             c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
             row.setOnClickListener {
                 symbolIndex = index
@@ -412,6 +439,7 @@ class MainActivity : Activity() {
                 detail.addView(label(record.side + "  ·  " + formatPrice(record.entry) + " → " + formatPrice(record.exit), 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
                 detail.addView(label(SimpleDateFormat("dd MMM  HH:mm", Locale.US).format(Date(record.time)), 10f, muted))
                 row.addView(detail)
+                row.addView(label("SIMULATED RESULT  ·  SAMPLE DATA", 9f, muted, true).apply { setPadding(0, dp(6), 0, 0) })
                 c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
             }
         }
@@ -421,6 +449,35 @@ class MainActivity : Activity() {
     private fun statCard(caption: String, value: String): View = panelBox(9).apply {
         addView(label(caption, 9f, muted, true))
         addView(label(value, 18f, white, true))
+    }
+
+    private fun paymentsPage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        c.addView(horizontal().apply {
+            addView(label("Payments", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("SAMPLE", 10f, Color.rgb(255, 190, 75), true))
+        })
+        c.addView(label("Transaction ID                                      Amount", 11f, muted, true))
+        c.addView(space(8))
+        if (transactions.isEmpty()) {
+            c.addView(panelBox().apply { addView(label("No activity", 14f, white, true)) })
+        } else {
+            transactions.sortedByDescending { it.time }.forEach { t ->
+                val row = panelBox(12)
+                val top = horizontal()
+                top.addView(label(t.id, 12f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(label((if (t.amount >= 0) "+" else "−") + "₹" + fmt.format(kotlin.math.abs(t.amount)), 14f, if (t.amount >= 0) green else red, true))
+                row.addView(top)
+                val mid = horizontal().apply { setPadding(0, dp(5), 0, 0) }
+                mid.addView(label(SimpleDateFormat("dd/MM/yyyy, HH:mm:ss", Locale.US).format(Date(t.time)), 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+                mid.addView(label(t.type, 11f, white))
+                row.addView(mid)
+                row.addView(label("SIMULATED  ·  " + t.detail, 10f, Color.rgb(255, 190, 75), true).apply { setPadding(0, dp(6), 0, 0) })
+                row.addView(label("Sample record · Not a payment", 9f, muted))
+                c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            }
+        }
+        return scrollPage(c)
     }
 
     private fun profilePage(): View {
@@ -475,7 +532,9 @@ class MainActivity : Activity() {
         c.addView(menuRow("▥   TOP", "›") { page = "ANALYTICS"; renderPage() })
         c.addView(menuRow("◉   Signals", "›") { page = "SIGNALS"; renderPage() })
         c.addView(space(10))
-        c.addView(menuRow("Practice activity", "›") { page = "HISTORY"; renderPage() })
+        c.addView(menuRow("Payments", "›") { page = "PAYMENTS"; renderPage() })
+        c.addView(menuRow("Trades", "›") { page = "HISTORY"; renderPage() })
+        c.addView(menuRow("Withdrawal", "›") { showVirtualFundsDialog() })
         c.addView(menuRow("Settings", "›") { page = "SETTINGS"; renderPage() })
         c.addView(space(18))
         c.addView(label("DEMO ACCOUNT", 10f, muted, true))
@@ -610,6 +669,7 @@ class MainActivity : Activity() {
             val returned = if (win) p.stake * (1.0 + payout) else 0.0
             balance += returned
             completed.add(0, TradeRecord(p.side, p.symbol, p.stake, p.entry, price, amount, now))
+            transactions.add(0, ShowcaseTransaction("SAMPLE-TRD-" + now.toString().takeLast(6), "Practice result", p.symbol + " · " + p.side, amount, now))
         }
         positions.removeAll(finished.toSet())
         persist()
@@ -619,7 +679,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateBalance() {
-        balanceText?.text = "$" + fmt.format(balance)
+        balanceText?.text = formatMoney(balance)
     }
 
     private fun persist() {
@@ -628,9 +688,16 @@ class MainActivity : Activity() {
             arr.put(JSONObject().put("side", t.side).put("symbol", t.symbol).put("stake", t.stake)
                 .put("entry", t.entry).put("exit", t.exit).put("result", t.result).put("time", t.time))
         }
+        val tx = JSONArray()
+        transactions.take(100).forEach { t ->
+            tx.put(JSONObject().put("id", t.id).put("type", t.type).put("detail", t.detail).put("amount", t.amount).put("time", t.time))
+        }
         getSharedPreferences("quotexx_demo", MODE_PRIVATE).edit()
-            .putFloat("balance", balance.toFloat())
+            .putFloat("demoBalance", demoBalance.toFloat())
+            .putFloat("showcaseBalance", showcaseBalance.toFloat())
+            .putBoolean("showcase", isShowcaseAccount)
             .putString("history", arr.toString())
+            .putString("transactions", tx.toString())
             .apply()
     }
 
@@ -645,27 +712,70 @@ class MainActivity : Activity() {
         } catch (_: Exception) { completed.clear() }
     }
 
+    private fun restoreTransactions(raw: String) {
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                transactions.add(ShowcaseTransaction(o.getString("id"), o.getString("type"), o.getString("detail"), o.getDouble("amount"), o.getLong("time")))
+            }
+        } catch (_: Exception) { transactions.clear() }
+    }
+
+    private fun seedShowcaseIfNeeded(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean("showcaseSeeded", false)) return
+        completed.clear()
+        transactions.clear()
+        val now = System.currentTimeMillis()
+        val samples = listOf(
+            TradeRecord("UP", "USD/ZAR (OTC)", 5000.0, 18.421, 18.489, 12700.0, now - 7200000L),
+            TradeRecord("DOWN", "CAD/CHF (OTC)", 4000.0, 0.6421, 0.6415, 8400.0, now - 6100000L),
+            TradeRecord("UP", "EUR/JPY", 7000.0, 162.440, 162.510, 15300.0, now - 4900000L),
+            TradeRecord("UP", "GBP/USD", 3000.0, 1.2710, 1.2721, 4200.0, now - 3500000L),
+            TradeRecord("DOWN", "USD/JPY", 1000.0, 149.210, 149.260, -494.0, now - 1700000L)
+        )
+        completed.addAll(samples.sortedByDescending { it.time })
+        transactions.add(ShowcaseTransaction("SAMPLE-DEP-001", "Deposit", "Virtual top-up · Showcase", 10000.0, now - 8500000L))
+        samples.forEachIndexed { index, t ->
+            transactions.add(ShowcaseTransaction("SAMPLE-PAY-00" + (index + 1), "Practice result", t.symbol + " · " + t.side, t.result, t.time))
+        }
+        showcaseBalance = 50106.0
+        prefs.edit().putBoolean("showcaseSeeded", true).putFloat("showcaseBalance", showcaseBalance.toFloat()).apply()
+    }
+
+    private fun formatMoney(amount: Double): String = (if (isShowcaseAccount) "₹" else "$") + fmt.format(amount)
+
     private fun winRate(): String {
         if (completed.isEmpty()) return "0"
         return ((completed.count { it.result > 0 } * 100) / completed.size).toString()
     }
 
-    private fun showBalanceMenu() {
-        AlertDialog.Builder(this)
-            .setTitle("Demo balance")
-            .setItems(arrayOf("Reset to $10,000", "View practice activity")) { _, which ->
-                if (which == 0) {
-                    balance = 10000.0
-                    persist()
-                    updateBalance()
-                } else {
-                    page = "HISTORY"
-                    renderPage()
-                }
+    private fun showAccountMenu() {
+        val options = arrayOf(
+            (if (isShowcaseAccount) "✓  SHOWCASE · ₹50,106.00" else "   SHOWCASE · ₹50,106.00"),
+            (if (!isShowcaseAccount) "✓  DEMO · $10,000.00" else "   DEMO · $10,000.00")
+        )
+        AlertDialog.Builder(this).setTitle("Switch account")
+            .setItems(options) { _, which ->
+                isShowcaseAccount = (which == 0)
+                persist()
+                updateBalance()
+                buildShell()
+                renderPage()
             }.show()
     }
 
+    private fun showVirtualFundsDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Showcase funds")
+            .setMessage("This showcase profile uses simulated funds and sample activity only. No payment or withdrawal is processed.")
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
     private fun fetchTicker() {
+        if (tickerLoading) return
+        tickerLoading = true
         val symbol = symbols[symbolIndex]
         thread {
             try {
@@ -677,6 +787,10 @@ class MainActivity : Activity() {
                 conn.disconnect()
                 val latest = JSONObject(raw).getDouble("price")
                 runOnUiThread {
+                    tickerLoading = false
+                    marketPrices[symbol] = latest
+                    marketValueViews[symbol]?.text = formatPrice(latest)
+                    if (symbol != symbols[symbolIndex]) return@runOnUiThread
                     previousPrice = if (price == 0.0) latest else price
                     price = latest
                     priceText?.text = formatPrice(latest)
@@ -688,6 +802,7 @@ class MainActivity : Activity() {
                 }
             } catch (_: Exception) {
                 runOnUiThread {
+                    tickerLoading = false
                     marketStatus?.text = "● RECONNECTING"
                     marketStatus?.setTextColor(red)
                 }
@@ -696,6 +811,8 @@ class MainActivity : Activity() {
     }
 
     private fun fetchCandles() {
+        if (candlesLoading) return
+        candlesLoading = true
         val symbol = symbols[symbolIndex]
         val selectedInterval = interval
         thread {
@@ -711,13 +828,33 @@ class MainActivity : Activity() {
                     result.add(Candle(k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble()))
                 }
                 runOnUiThread {
+                    candlesLoading = false
                     if (selectedInterval == interval && symbol == symbols[symbolIndex]) {
                         candles = result
                         chart?.setCandles(result)
                     }
                 }
             } catch (_: Exception) {
-                runOnUiThread { marketStatus?.text = "● CHART UNAVAILABLE" }
+                runOnUiThread { candlesLoading = false; marketStatus?.text = "● CHART UNAVAILABLE" }
+            }
+        }
+    }
+
+    private fun fetchMarketSnapshot() {
+        thread {
+            symbols.forEach { sym ->
+                try {
+                    val conn = URL("https://api.binance.com/api/v3/ticker/price?symbol=" + sym).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 3500
+                    conn.readTimeout = 3500
+                    val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                    conn.disconnect()
+                    val value = JSONObject(raw).getDouble("price")
+                    runOnUiThread {
+                        marketPrices[sym] = value
+                        marketValueViews[sym]?.text = formatPrice(value)
+                    }
+                } catch (_: Exception) { /* Keep loading state for unavailable symbols. */ }
             }
         }
     }
