@@ -66,6 +66,8 @@ class MainActivity : Activity() {
     private val completed = mutableListOf<TradeRecord>()
     private val transactions = mutableListOf<ShowcaseTransaction>()
     private val marketPrices = mutableMapOf<String, Double>()
+    private val chartCaches = mutableMapOf<String, MutableList<Candle>>()
+    private fun chartCacheKey(symbol: String = symbols[symbolIndex], tf: String = interval) = symbol + "_" + tf
     private val marketValueViews = mutableMapOf<String, TextView>()
     private var tickerLoading = false
     private var candlesLoading = false
@@ -150,7 +152,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(10), dp(8))
             background = rounded(panel, 0)
         }
-        val demo = label(if (isShowcaseAccount) "◈  SHOWCASE" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
+        val demo = label(if (isShowcaseAccount) "◈  REAL" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
         demo.setPadding(dp(9), dp(9), dp(9), dp(9))
         demo.background = rounded(panel2, 9)
         demo.setOnClickListener { showAccountMenu() }
@@ -184,7 +186,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(11, 143, 86), 24)
             gravity = Gravity.CENTER_VERTICAL
         }
-        val bannerText = label("SHOWCASE MODE  ·  SIMULATED BALANCE & ACTIVITY", 11f, Color.WHITE, true)
+        val bannerText = label("REAL ACCOUNT  ·  VIRTUAL FUNDS", 11f, Color.WHITE, true)
         banner.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
         val close = label("×", 24f, Color.WHITE, false).apply { gravity = Gravity.CENTER }
         banner.addView(close, LinearLayout.LayoutParams(dp(28), dp(26)))
@@ -294,6 +296,8 @@ class MainActivity : Activity() {
             tf.addView(item, LinearLayout.LayoutParams(0, dp(34), 1f))
             item.setOnClickListener {
                 interval = value
+                candles.clear()
+                candles.addAll(chartCaches[chartCacheKey()].orEmpty())
                 renderPage()
                 fetchCandles()
             }
@@ -376,8 +380,9 @@ class MainActivity : Activity() {
             .setTitle("Select market")
             .setItems(options.toTypedArray()) { _, which ->
                 symbolIndex = which
-                price = 0.0
+                price = marketPrices[symbols[symbolIndex]] ?: 0.0
                 candles.clear()
+                candles.addAll(chartCaches[chartCacheKey()].orEmpty())
                 renderPage()
                 fetchCandles()
                 fetchTicker()
@@ -405,7 +410,9 @@ class MainActivity : Activity() {
             c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
             row.setOnClickListener {
                 symbolIndex = index
-                price = 0.0
+                price = marketPrices[symbols[symbolIndex]] ?: 0.0
+                candles.clear()
+                candles.addAll(chartCaches[chartCacheKey()].orEmpty())
                 page = "TRADE"
                 renderPage()
                 fetchCandles()
@@ -418,7 +425,7 @@ class MainActivity : Activity() {
     private fun historyPage(): View {
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         c.addView(label("Trades", 22f, white, true))
-        c.addView(label("Practice activity", 12f, muted))
+        c.addView(label(if (isShowcaseAccount) "Virtual account activity" else "Demo activity", 12f, muted))
         c.addView(space(12))
         val stats = horizontal()
         stats.addView(statCard("TOTAL", completed.size.toString()), LinearLayout.LayoutParams(0, dp(76), 1f).apply { marginEnd = dp(5) })
@@ -487,14 +494,14 @@ class MainActivity : Activity() {
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         val titleRow = horizontal()
         titleRow.addView(label("My account", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        titleRow.addView(label(if (isShowcaseAccount) "SHOWCASE · SIMULATED" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
+        titleRow.addView(label(if (isShowcaseAccount) "REAL · VIRTUAL FUNDS" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
         c.addView(titleRow)
         c.addView(space(14))
         c.addView(label("Personal data", 16f, white, true))
         c.addView(space(8))
         c.addView(panelBox().apply {
             addView(label("◉   " + profileName, 17f, white, true))
-            addView(label("Showcase profile  ·  ID: QX-SAMPLE-50106", 11f, muted))
+            addView(label("Real account view  ·  ID: QX-SAMPLE-50106", 11f, muted))
             addView(label("SAMPLE PROFILE  ·  NOT VERIFIED", 10f, Color.rgb(255, 190, 75), true))
         })
         c.addView(space(12))
@@ -768,7 +775,7 @@ class MainActivity : Activity() {
 
     private fun showAccountMenu() {
         val options = arrayOf(
-            (if (isShowcaseAccount) "✓  SHOWCASE · " else "   SHOWCASE · ") + "₹" + fmt.format(showcaseBalance),
+            (if (isShowcaseAccount) "✓  REAL · " else "   REAL · ") + "₹" + fmt.format(showcaseBalance),
             (if (!isShowcaseAccount) "✓  DEMO · " else "   DEMO · ") + "$" + fmt.format(demoBalance)
         )
         AlertDialog.Builder(this).setTitle("Switch account")
@@ -783,7 +790,7 @@ class MainActivity : Activity() {
 
     private fun showVirtualFundsDialog() {
         AlertDialog.Builder(this)
-            .setTitle("Showcase funds")
+            .setTitle("Virtual funds")
             .setMessage("This showcase profile uses simulated funds and sample activity only. No payment or withdrawal is processed.")
             .setPositiveButton("OK", null)
             .show()
@@ -848,6 +855,7 @@ class MainActivity : Activity() {
                     candlesLoading = false
                     if (selectedInterval == interval && symbol == symbols[symbolIndex]) {
                         candles = result
+                        chartCaches[chartCacheKey(symbol, selectedInterval)] = result
                         chart?.setCandles(result)
                         persistMarketCache()
                     } else {
@@ -888,11 +896,19 @@ class MainActivity : Activity() {
         try {
             val obj = JSONObject(prefs.getString("marketCache", "{}") ?: "{}")
             symbols.forEach { sym -> if (obj.has(sym)) marketPrices[sym] = obj.getDouble(sym) }
-            val arr = JSONArray(prefs.getString("candleCache", "[]") ?: "[]")
-            for (i in 0 until arr.length()) {
-                val c = arr.getJSONObject(i)
-                candles.add(Candle(c.getDouble("o"), c.getDouble("h"), c.getDouble("l"), c.getDouble("c")))
+            val all = JSONObject(prefs.getString("chartCaches", "{}") ?: "{}")
+            val keys = all.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val arr = all.getJSONArray(key)
+                val items = mutableListOf<Candle>()
+                for (i in 0 until arr.length()) {
+                    val c = arr.getJSONObject(i)
+                    items.add(Candle(c.getDouble("o"), c.getDouble("h"), c.getDouble("l"), c.getDouble("c")))
+                }
+                chartCaches[key] = items
             }
+            candles.addAll(chartCaches[chartCacheKey()].orEmpty())
             price = marketPrices[symbols[symbolIndex]] ?: 0.0
             previousPrice = price
         } catch (_: Exception) { /* First launch has no cached data yet. */ }
@@ -901,11 +917,16 @@ class MainActivity : Activity() {
     private fun persistMarketCache() {
         val obj = JSONObject()
         marketPrices.forEach { (key, value) -> obj.put(key, value) }
-        val arr = JSONArray()
-        candles.takeLast(80).forEach { c -> arr.put(JSONObject().put("o", c.open).put("h", c.high).put("l", c.low).put("c", c.close)) }
+        chartCaches[chartCacheKey()] = candles.takeLast(80).toMutableList()
+        val allCharts = JSONObject()
+        chartCaches.forEach { (key, items) ->
+            val arr = JSONArray()
+            items.takeLast(80).forEach { c -> arr.put(JSONObject().put("o", c.open).put("h", c.high).put("l", c.low).put("c", c.close)) }
+            allCharts.put(key, arr)
+        }
         getSharedPreferences("quotexx_demo", MODE_PRIVATE).edit()
             .putString("marketCache", obj.toString())
-            .putString("candleCache", arr.toString())
+            .putString("chartCaches", allCharts.toString())
             .apply()
     }
 
