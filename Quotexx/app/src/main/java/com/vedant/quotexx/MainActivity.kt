@@ -5,61 +5,81 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.DecimalFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
 data class Candle(val open: Double, val high: Double, val low: Double, val close: Double)
-data class Position(val side: String, val stake: Double, val entry: Double, val expiry: Long)
+data class Position(val side: String, val symbol: String, val stake: Double, val entry: Double, val expiry: Long)
+data class TradeRecord(val side: String, val symbol: String, val stake: Double, val entry: Double, val exit: Double, val result: Double, val time: Long)
 
 class MainActivity : Activity() {
-    private val bg = Color.rgb(14, 18, 27)
-    private val panel = Color.rgb(23, 29, 41)
-    private val panel2 = Color.rgb(31, 39, 53)
-    private val muted = Color.rgb(143, 155, 176)
-    private val green = Color.rgb(0, 190, 135)
-    private val red = Color.rgb(239, 76, 91)
-    private val white = Color.rgb(238, 242, 248)
+    private val bg = Color.rgb(27, 31, 46)
+    private val panel = Color.rgb(39, 44, 62)
+    private val panel2 = Color.rgb(48, 54, 74)
+    private val line = Color.rgb(65, 72, 94)
+    private val muted = Color.rgb(155, 163, 183)
+    private val green = Color.rgb(0, 178, 111)
+    private val red = Color.rgb(230, 75, 72)
+    private val blue = Color.rgb(43, 145, 245)
+    private val white = Color.rgb(244, 246, 250)
     private val handler = Handler(Looper.getMainLooper())
-    private val symbols = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT")
-    private val names = mapOf("BTCUSDT" to "Bitcoin", "ETHUSDT" to "Ethereum", "SOLUSDT" to "Solana", "BNBUSDT" to "BNB", "XRPUSDT" to "XRP")
+    private val symbols = listOf("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT")
+    private val names = mapOf("BTCUSDT" to "Bitcoin", "ETHUSDT" to "Ethereum", "SOLUSDT" to "Solana", "BNBUSDT" to "BNB", "XRPUSDT" to "XRP", "DOGEUSDT" to "Dogecoin", "ADAUSDT" to "Cardano")
+    private val intervals = listOf("1m", "5m", "15m", "30m", "1h", "4h")
+    private val durations = listOf("00:05", "00:15", "00:30", "01:00", "05:00")
+    private val durationSeconds = listOf(5L, 15L, 30L, 60L, 300L)
+    private val fmt = DecimalFormat("#,##0.00")
     private var symbolIndex = 0
+    private var interval = "1m"
     private var price = 0.0
     private var previousPrice = 0.0
     private var balance = 10000.0
-    private var payout = 0.82
+    private var payout = 0.81
+    private var stake = 1.0
+    private var durationIndex = 2
     private var candles = mutableListOf<Candle>()
-    private var positions = mutableListOf<Position>()
-    private val completed = mutableListOf<String>()
-    private var priceLabel: TextView? = null
-    private var changeLabel: TextView? = null
-    private var connectionLabel: TextView? = null
-    private var balanceLabel: TextView? = null
-    private var assetLabel: TextView? = null
+    private val positions = mutableListOf<Position>()
+    private val completed = mutableListOf<TradeRecord>()
+    private var page = "TRADE"
+    private var bannerVisible = true
+    private var root: LinearLayout? = null
+    private var contentFrame: FrameLayout? = null
+    private var balanceText: TextView? = null
+    private var priceText: TextView? = null
+    private var marketStatus: TextView? = null
     private var chart: CandleChart? = null
-    private var stakeInput: EditText? = null
-    private var expirySpinner: Spinner? = null
-    private var historyBox: LinearLayout? = null
-    private var selectedExpiry = 30L
-    private val fmt = DecimalFormat("#,##0.00")
-    private val positionTicker = object : Runnable {
-        override fun run() { renderPositions(); handler.postDelayed(this, 1000) }
-    }
-    private val tick = object : Runnable {
+    private var assetText: TextView? = null
+    private var stakeText: TextView? = null
+    private var positionList: LinearLayout? = null
+    private var profileName = "Trader"
+    private val tickerTask = object : Runnable {
         override fun run() {
             fetchTicker()
-            handler.postDelayed(this, 2500)
+            handler.postDelayed(this, 2500L)
+        }
+    }
+    private val clockTask = object : Runnable {
+        override fun run() {
+            refreshOpenPositions()
+            handler.postDelayed(this, 1000L)
         }
     }
 
@@ -68,203 +88,580 @@ class MainActivity : Activity() {
         window.statusBarColor = bg
         window.navigationBarColor = bg
         window.decorView.systemUiVisibility = 0
-        buildScreen()
+        val prefs = getSharedPreferences("quotexx_demo", MODE_PRIVATE)
+        balance = prefs.getFloat("balance", 10000f).toDouble()
+        profileName = prefs.getString("nickname", "Trader") ?: "Trader"
+        restoreHistory(prefs.getString("history", "[]") ?: "[]")
+        buildShell()
+        renderPage()
         fetchCandles()
-        handler.post(tick)
-        handler.post(positionTicker)
+        handler.post(tickerTask)
+        handler.post(clockTask)
     }
 
-    private fun text(value: String, size: Float, color: Int = white, bold: Boolean = false): TextView =
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun label(value: String, size: Float = 14f, color: Int = white, bold: Boolean = false): TextView =
         TextView(this).apply {
-            this.text = value
+            text = value
             textSize = size
             setTextColor(color)
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
-    private fun card(): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-        setBackgroundColor(panel)
+    private fun horizontal(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun vertical(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun panelBox(pad: Int = 12): LinearLayout = vertical().apply {
+        setPadding(dp(pad), dp(pad), dp(pad), dp(pad))
+        background = rounded(panel, 12)
     }
-
+    private fun rounded(color: Int, radius: Int = 10): android.graphics.drawable.GradientDrawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(radius).toFloat()
+        }
+    private fun divider(): View = View(this).apply { setBackgroundColor(line) }
     private fun add(parent: LinearLayout, child: View, height: Int = -2, weight: Float = 0f) {
         parent.addView(child, LinearLayout.LayoutParams(-1, height, weight))
     }
+    private fun space(height: Int): View = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dp(height)) }
 
-    private fun buildScreen() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+    private fun buildShell() {
+        root = vertical().apply { setBackgroundColor(bg) }
+        val header = horizontal().apply {
+            setPadding(dp(12), dp(8), dp(10), dp(8))
+            background = rounded(panel, 0)
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(8), dp(14), dp(16))
+        val demo = label("◆  DEMO", 13f, Color.rgb(255, 174, 58), true)
+        demo.setPadding(dp(9), dp(9), dp(11), dp(9))
+        demo.background = rounded(panel2, 9)
+        header.addView(demo)
+        val balanceWrap = horizontal().apply {
+            setPadding(dp(12), 0, dp(8), 0)
+            background = rounded(panel2, 9)
         }
-
-        val top = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            orientation = LinearLayout.HORIZONTAL
-        }
-        val brand = text("Quotexx", 22f, white, true)
-        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val practice = text("PRACTICE", 11f, green, true).apply {
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            setBackgroundColor(Color.rgb(20, 58, 53))
-        }
-        top.addView(practice)
-        add(content, top)
-        add(content, text("Virtual balance", 11f, muted), dp(22))
-        balanceLabel = text("$10,000.00", 23f, white, true)
-        add(content, balanceLabel!!, dp(34))
-
-        val assetCard = card().apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val assetInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        assetLabel = text("BTC/USDT  ·  Bitcoin", 15f, white, true)
-        assetInfo.addView(assetLabel)
-        assetInfo.addView(text("CRYPTO  ·  BINANCE", 10f, muted))
-        assetCard.addView(assetInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        val choose = button("⌄", panel2, white) { chooseAsset() }
-        assetCard.addView(choose, LinearLayout.LayoutParams(dp(42), dp(38)))
-        add(content, assetCard, dp(68))
-        add(content, space(10), dp(10))
-
-        val priceRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val priceCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        priceLabel = text("Connecting…", 25f, white, true)
-        changeLabel = text("—", 12f, muted)
-        priceCol.addView(priceLabel)
-        priceCol.addView(changeLabel)
-        priceRow.addView(priceCol, LinearLayout.LayoutParams(0, -2, 1f))
-        connectionLabel = text("● Connecting", 11f, muted)
-        priceRow.addView(connectionLabel)
-        add(content, priceRow, dp(62))
-        add(content, space(8), dp(8))
-
-        chart = CandleChart(this).apply { setBackgroundColor(Color.rgb(17, 23, 34)) }
-        add(content, chart!!, dp(260))
-        add(content, space(8), dp(8))
-        val timeframes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        listOf("1m", "5m", "15m", "30m", "1h", "4h").forEach { label ->
-            val b = text(label, 12f, if (label == "1m") green else muted, label == "1m")
-            b.gravity = Gravity.CENTER
-            timeframes.addView(b, LinearLayout.LayoutParams(0, dp(36), 1f))
-            b.setOnClickListener {
-                timeframes.childrenColors(label)
-                fetchCandles()
-            }
-        }
-        add(content, timeframes, dp(36))
-        add(content, space(12), dp(12))
-
-        val controls = card()
-        val controlTitle = text("New position", 15f, white, true)
-        controls.addView(controlTitle)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val stakeCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        stakeCol.addView(text("Investment", 11f, muted))
-        stakeInput = EditText(this).apply {
-            setText("100")
-            setTextColor(white)
-            textSize = 17f
-            setSingleLine(true)
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
-            setPadding(dp(8), 0, dp(8), 0)
-            setBackgroundColor(panel2)
-        }
-        stakeCol.addView(stakeInput, LinearLayout.LayoutParams(-1, dp(44)))
-        row.addView(stakeCol, LinearLayout.LayoutParams(0, -2, 1f))
-        val expiryCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), 0, 0, 0)
-        }
-        expiryCol.addView(text("Expiry", 11f, muted))
-        expirySpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("5 seconds", "15 seconds", "30 seconds", "1 minute", "5 minutes"))
-            setSelection(2)
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    selectedExpiry = listOf(5L, 15L, 30L, 60L, 300L)[position]
-                }
-            }
-        }
-        expiryCol.addView(expirySpinner, LinearLayout.LayoutParams(-1, dp(44)))
-        row.addView(expiryCol, LinearLayout.LayoutParams(0, -2, 1f))
-        controls.addView(row)
-        add(content, controls)
-        add(content, space(10), dp(10))
-
-        val payoutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        payoutRow.addView(text("Payout", 12f, muted), LinearLayout.LayoutParams(0, -2, 1f))
-        payoutRow.addView(text("+82%", 14f, green, true))
-        add(content, payoutRow, dp(28))
-
-        val tradeRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val down = button("↓   DOWN", red, Color.WHITE) { placeTrade("DOWN") }
-        val up = button("↑   UP", green, Color.WHITE) { placeTrade("UP") }
-        tradeRow.addView(down, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginEnd = dp(6) })
-        tradeRow.addView(up, LinearLayout.LayoutParams(0, dp(54), 1f).apply { marginStart = dp(6) })
-        add(content, tradeRow)
-        add(content, space(18), dp(18))
-
-        add(content, text("Open positions", 16f, white, true), dp(28))
-        historyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        add(content, historyBox!!)
-        add(content, space(14), dp(14))
-        add(content, text("Recent activity", 16f, white, true), dp(28))
-
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(panel)
+        balanceText = label("$" + fmt.format(balance), 17f, white, true)
+        balanceWrap.addView(balanceText)
+        balanceWrap.addView(label("  ▾", 18f, white, true))
+        balanceWrap.setOnClickListener { showBalanceMenu() }
+        val lpBalance = LinearLayout.LayoutParams(0, dp(40), 1f)
+        lpBalance.marginStart = dp(6)
+        header.addView(balanceWrap, lpBalance)
+        val bell = label("♧  2", 16f, white, true).apply {
             gravity = Gravity.CENTER
+            background = rounded(panel2, 9)
         }
-        listOf("⌂\nTrade", "◷\nHistory", "◉\nMarkets", "●\nProfile").forEachIndexed { index, label ->
-            val item = text(label, 11f, if (index == 0) green else muted, index == 0)
-            item.gravity = Gravity.CENTER
-            nav.addView(item, LinearLayout.LayoutParams(0, dp(56), 1f))
-            item.setOnClickListener {
-                if (index == 1) Toast.makeText(this, "Completed positions are shown below.", Toast.LENGTH_SHORT).show()
-                if (index == 2) chooseAsset()
-                if (index == 3) Toast.makeText(this, "Practice account", Toast.LENGTH_SHORT).show()
-            }
+        header.addView(bell, LinearLayout.LayoutParams(dp(58), dp(40)).apply { marginStart = dp(6) })
+        add(root!!, header, dp(56))
+
+        val banner = horizontal().apply {
+            setPadding(dp(14), dp(9), dp(10), dp(9))
+            background = rounded(Color.rgb(11, 143, 86), 24)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        root.addView(nav)
+        val bannerText = label("PRACTICE ACCOUNT  ·  VIRTUAL FUNDS", 12f, Color.WHITE, true)
+        banner.addView(bannerText, LinearLayout.LayoutParams(0, -2, 1f))
+        val close = label("×", 24f, Color.WHITE, false).apply { gravity = Gravity.CENTER }
+        banner.addView(close, LinearLayout.LayoutParams(dp(28), dp(26)))
+        close.setOnClickListener { banner.visibility = View.GONE }
+        val bannerHolder = LinearLayout(this).apply {
+            setPadding(dp(10), dp(4), dp(10), dp(6))
+            addView(banner, LinearLayout.LayoutParams(-1, dp(38)))
+        }
+        add(root!!, bannerHolder, dp(48))
+
+        contentFrame = FrameLayout(this)
+        root!!.addView(contentFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        add(root!!, buildBottomNav(), dp(58))
         setContentView(root)
     }
 
-    private fun LinearLayout.childrenColors(selected: String) {
-        for (i in 0 until childCount) {
-            val child = getChildAt(i) as? TextView ?: continue
-            child.setTextColor(if (child.text == selected) green else muted)
+    private fun buildBottomNav(): LinearLayout {
+        val nav = horizontal().apply {
+            gravity = Gravity.CENTER
+            setBackgroundColor(panel)
+            setPadding(dp(3), dp(4), dp(3), dp(4))
+        }
+        val items = listOf("⌁\nTrade", "◷\nHistory", "◎\nMarket", "●\nProfile", "•••\nMore")
+        val keys = listOf("TRADE", "HISTORY", "MARKET", "PROFILE", "MORE")
+        items.forEachIndexed { i, title ->
+            val item = label(title, 10f, if (page == keys[i]) white else muted, true)
+            item.gravity = Gravity.CENTER
+            nav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+            item.setOnClickListener {
+                page = keys[i]
+                renderPage()
+                refreshNav()
+            }
+        }
+        return nav
+    }
+
+    private fun refreshNav() {
+        val nav = root?.getChildAt(root!!.childCount - 1) as? LinearLayout ?: return
+        val keys = listOf("TRADE", "HISTORY", "MARKET", "PROFILE", "MORE")
+        for (i in 0 until nav.childCount) {
+            (nav.getChildAt(i) as? TextView)?.setTextColor(if (page == keys[i]) white else muted)
         }
     }
 
-    private fun button(label: String, color: Int, fg: Int, action: () -> Unit): TextView =
-        text(label, 14f, fg, true).apply {
-            gravity = Gravity.CENTER
-            setBackgroundColor(color)
-            setOnClickListener { action() }
+    private fun renderPage() {
+        val frame = contentFrame ?: return
+        frame.removeAllViews()
+        val body = when (page) {
+            "TRADE" -> tradePage()
+            "HISTORY" -> historyPage()
+            "MARKET" -> marketPage()
+            "PROFILE" -> profilePage()
+            "MORE" -> morePage()
+            "ANALYTICS" -> analyticsPage()
+            "SIGNALS" -> simplePage("Signals", "No active signals", "Market signals will appear here when available.")
+            "ACTIVITY" -> historyPage()
+            "SETTINGS" -> settingsPage()
+            else -> tradePage()
         }
+        frame.addView(body, FrameLayout.LayoutParams(-1, -1))
+        refreshNav()
+    }
 
-    private fun space(dp: Int) = View(this)
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun scrollPage(content: View): ScrollView = ScrollView(this).apply {
+        isFillViewport = true
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(content)
+    }
+
+    private fun tradePage(): View {
+        val column = vertical().apply { setPadding(dp(10), dp(6), dp(10), dp(8)) }
+        val asset = horizontal().apply {
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = rounded(panel, 10)
+        }
+        val flags = label("◉", 20f, blue, true)
+        asset.addView(flags)
+        val assetInfo = vertical().apply { setPadding(dp(8), 0, 0, 0) }
+        assetText = label(assetName(), 15f, white, true)
+        assetInfo.addView(assetText)
+        assetInfo.addView(label("LIVE MARKET  ·  CRYPTO", 9f, muted, true))
+        asset.addView(assetInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        val select = label("81%  ▾", 14f, Color.rgb(255, 177, 59), true).apply { gravity = Gravity.CENTER }
+        asset.addView(select, LinearLayout.LayoutParams(dp(74), dp(42)))
+        select.setOnClickListener { chooseAsset() }
+        add(column, asset, dp(58))
+
+        val priceRow = horizontal().apply { setPadding(dp(4), dp(6), dp(4), dp(4)) }
+        val prices = vertical()
+        priceText = label(if (price > 0) formatPrice(price) else "Connecting…", 22f, white, true)
+        prices.addView(priceText)
+        marketStatus = label("● Connecting to market", 10f, muted)
+        prices.addView(marketStatus)
+        priceRow.addView(prices, LinearLayout.LayoutParams(0, -2, 1f))
+        priceRow.addView(label("UTC  " + SimpleDateFormat("HH:mm:ss", Locale.US).format(Date()), 10f, muted))
+        add(column, priceRow, dp(54))
+
+        chart = CandleChart(this).apply { setBackgroundColor(bg) }
+        add(column, chart!!, dp(330))
+        val tf = horizontal().apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(2)) }
+        intervals.forEach { value ->
+            val item = label(value, 11f, if (interval == value) blue else muted, interval == value)
+            item.gravity = Gravity.CENTER
+            tf.addView(item, LinearLayout.LayoutParams(0, dp(34), 1f))
+            item.setOnClickListener {
+                interval = value
+                renderPage()
+                fetchCandles()
+            }
+        }
+        add(column, tf, dp(36))
+
+        val controls = panelBox(10)
+        val row = horizontal()
+        val left = vertical()
+        left.addView(label("Timer", 11f, muted))
+        val timer = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, durations)
+            setSelection(durationIndex)
+            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: AdapterView<*>?) {}
+                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) { durationIndex = position }
+            }
+        }
+        left.addView(timer, LinearLayout.LayoutParams(-1, dp(43)))
+        row.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
+        val right = vertical().apply { setPadding(dp(10), 0, 0, 0) }
+        right.addView(label("Investment", 11f, muted))
+        val invest = horizontal().apply {
+            background = rounded(panel2, 8)
+            gravity = Gravity.CENTER
+        }
+        val minus = label("−", 22f, white, true).apply { gravity = Gravity.CENTER }
+        invest.addView(minus, LinearLayout.LayoutParams(dp(38), dp(43)))
+        stakeText = label("$" + fmt.format(stake), 16f, white, true).apply { gravity = Gravity.CENTER }
+        invest.addView(stakeText, LinearLayout.LayoutParams(0, dp(43), 1f))
+        val plus = label("+", 22f, white, true).apply { gravity = Gravity.CENTER }
+        invest.addView(plus, LinearLayout.LayoutParams(dp(38), dp(43)))
+        minus.setOnClickListener { stake = max(1.0, stake - 1.0); stakeText?.text = "$" + fmt.format(stake) }
+        plus.setOnClickListener { stake = min(1000.0, stake + 1.0); stakeText?.text = "$" + fmt.format(stake) }
+        right.addView(invest)
+        row.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(row)
+        val payoutRow = horizontal().apply { setPadding(0, dp(8), 0, dp(5)) }
+        payoutRow.addView(label("Payout", 12f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+        payoutRow.addView(label(fmt.format(payout * 100) + "%  ·  $" + fmt.format(stake * (1.0 + payout)), 13f, white, true))
+        controls.addView(payoutRow)
+        val buttons = horizontal()
+        val up = label("Buy   ↑", 16f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(green, 8)
+            setPadding(0, dp(13), 0, dp(13))
+        }
+        val down = label("Sell   ↓", 16f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(red, 8)
+            setPadding(0, dp(13), 0, dp(13))
+        }
+        buttons.addView(up, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(5) })
+        buttons.addView(down, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(5) })
+        up.setOnClickListener { openPracticePosition("UP") }
+        down.setOnClickListener { openPracticePosition("DOWN") }
+        controls.addView(buttons)
+        add(column, controls)
+        val activeHeader = horizontal().apply { setPadding(dp(4), dp(10), dp(4), dp(4)) }
+        activeHeader.addView(label("Open trades", 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        activeHeader.addView(label(positions.size.toString(), 12f, muted, true))
+        column.addView(activeHeader)
+        positionList = vertical()
+        column.addView(positionList)
+        refreshOpenPositions()
+        return scrollPage(column)
+    }
+
+    private fun assetName(): String {
+        val s = symbols[symbolIndex]
+        return s.substring(0, s.length - 4) + "/" + s.substring(s.length - 4) + "   " + (names[s] ?: s)
+    }
 
     private fun chooseAsset() {
-        val namesList = symbols.map { "${it.take(3)}/${it.drop(3)}  ·  ${names[it]}" }
+        val options = symbols.map { s ->
+            s.substring(0, s.length - 4) + "/" + s.substring(s.length - 4) + "   ·   " + (names[s] ?: s)
+        }
         AlertDialog.Builder(this)
             .setTitle("Select market")
-            .setItems(namesList.toTypedArray()) { _, which ->
+            .setItems(options.toTypedArray()) { _, which ->
                 symbolIndex = which
-                assetLabel?.text = "${symbols[which].take(3)}/${symbols[which].drop(3)}  ·  ${names[symbols[which]]}"
                 price = 0.0
                 candles.clear()
-                chart?.setCandles(candles)
+                renderPage()
                 fetchCandles()
                 fetchTicker()
+            }.show()
+    }
+
+    private fun marketPage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(10)) }
+        c.addView(label("Markets", 22f, white, true))
+        c.addView(label("Live crypto prices", 12f, muted))
+        c.addView(space(10))
+        symbols.forEachIndexed { index, sym ->
+            val row = horizontal().apply {
+                setPadding(dp(12), dp(11), dp(12), dp(11))
+                background = rounded(panel, 10)
+            }
+            val col = vertical()
+            col.addView(label(sym.substring(0, sym.length - 4) + "/" + sym.substring(sym.length - 4), 14f, white, true))
+            col.addView(label(names[sym] ?: sym, 10f, muted))
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            val value = if (index == symbolIndex && price > 0) formatPrice(price) else "Tap to view"
+            row.addView(label(value, 13f, white, true))
+            c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            row.setOnClickListener {
+                symbolIndex = index
+                price = 0.0
+                page = "TRADE"
+                renderPage()
+                fetchCandles()
+                fetchTicker()
+            }
+        }
+        return scrollPage(c)
+    }
+
+    private fun historyPage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        c.addView(label("Trades", 22f, white, true))
+        c.addView(label("Practice activity", 12f, muted))
+        c.addView(space(12))
+        val stats = horizontal()
+        stats.addView(statCard("TOTAL", completed.size.toString()), LinearLayout.LayoutParams(0, dp(76), 1f).apply { marginEnd = dp(5) })
+        stats.addView(statCard("OPEN", positions.size.toString()), LinearLayout.LayoutParams(0, dp(76), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+        stats.addView(statCard("WIN RATE", winRate() + "%"), LinearLayout.LayoutParams(0, dp(76), 1f).apply { marginStart = dp(5) })
+        c.addView(stats)
+        c.addView(space(12))
+        if (completed.isEmpty()) {
+            c.addView(panelBox().apply {
+                addView(label("No completed trades yet", 14f, white, true))
+                addView(label("Your practice activity will appear here.", 11f, muted))
+            })
+        } else {
+            completed.take(100).forEach { record ->
+                val row = panelBox(12)
+                val top = horizontal()
+                top.addView(label(record.symbol, 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(label(if (record.result >= 0) "+" + fmt.format(record.result) else fmt.format(record.result), 14f, if (record.result >= 0) green else red, true))
+                row.addView(top)
+                val detail = horizontal().apply { setPadding(0, dp(7), 0, 0) }
+                detail.addView(label(record.side + "  ·  " + formatPrice(record.entry) + " → " + formatPrice(record.exit), 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+                detail.addView(label(SimpleDateFormat("dd MMM  HH:mm", Locale.US).format(Date(record.time)), 10f, muted))
+                row.addView(detail)
+                c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+            }
+        }
+        return scrollPage(c)
+    }
+
+    private fun statCard(caption: String, value: String): View = panelBox(9).apply {
+        addView(label(caption, 9f, muted, true))
+        addView(label(value, 18f, white, true))
+    }
+
+    private fun profilePage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        val titleRow = horizontal()
+        titleRow.addView(label("My account", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        titleRow.addView(label("DEMO", 12f, green, true))
+        c.addView(titleRow)
+        c.addView(space(14))
+        c.addView(label("Personal data", 16f, white, true))
+        c.addView(space(8))
+        c.addView(panelBox().apply {
+            addView(label("◉   " + profileName, 17f, white, true))
+            addView(label("Practice account  ·  ID: DEMO-000001", 11f, muted))
+            addView(label("Virtual account", 11f, green, true))
+        })
+        c.addView(space(12))
+        c.addView(label("Nickname", 11f, muted))
+        val nickname = EditText(this).apply {
+            setText(profileName)
+            setTextColor(white)
+            textSize = 15f
+            setSingleLine(true)
+            setPadding(dp(12), 0, dp(12), 0)
+            background = rounded(panel, 8)
+        }
+        c.addView(nickname, LinearLayout.LayoutParams(-1, dp(48)))
+        c.addView(space(8))
+        c.addView(label("Country", 11f, muted))
+        c.addView(label("India", 15f, white).apply { setPadding(dp(12), dp(12), 0, dp(12)); background = rounded(panel, 8) })
+        c.addView(space(14))
+        val save = actionButton("Save changes", blue)
+        c.addView(save, LinearLayout.LayoutParams(-1, dp(46)))
+        save.setOnClickListener {
+            profileName = nickname.text.toString().trim().ifBlank { "Trader" }
+            getSharedPreferences("quotexx_demo", MODE_PRIVATE).edit().putString("nickname", profileName).apply()
+            Toast.makeText(this, "Saved", Toast.LENGTH_SHORT).show()
+        }
+        c.addView(space(10))
+        c.addView(label("Account settings", 16f, white, true))
+        c.addView(menuRow("Language", "English") {})
+        c.addView(menuRow("Theme", "Dark") {})
+        return scrollPage(c)
+    }
+
+    private fun morePage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(10)) }
+        c.addView(label("More", 23f, white, true))
+        c.addView(space(10))
+        c.addView(menuRow("▣   Market", "›") { page = "MARKET"; renderPage() })
+        c.addView(menuRow("◔   Analytics", "›") { page = "ANALYTICS"; renderPage() })
+        c.addView(menuRow("▥   TOP", "›") { page = "ANALYTICS"; renderPage() })
+        c.addView(menuRow("◉   Signals", "›") { page = "SIGNALS"; renderPage() })
+        c.addView(space(10))
+        c.addView(menuRow("Practice activity", "›") { page = "HISTORY"; renderPage() })
+        c.addView(menuRow("Settings", "›") { page = "SETTINGS"; renderPage() })
+        c.addView(space(18))
+        c.addView(label("DEMO ACCOUNT", 10f, muted, true))
+        c.addView(label("Balance and trades are simulated.", 11f, muted))
+        return scrollPage(c)
+    }
+
+    private fun menuRow(title: String, value: String, action: () -> Unit): View {
+        val row = horizontal().apply {
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            background = rounded(panel, 9)
+        }
+        row.addView(label(title, 14f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label(value, 15f, muted))
+        row.setOnClickListener { action() }
+        row.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+        return row
+    }
+
+    private fun analyticsPage(): View {
+        val total = completed.size
+        val wins = completed.count { it.result > 0 }
+        val losses = completed.count { it.result < 0 }
+        val net = completed.sumOf { it.result }
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        c.addView(horizontal().apply {
+            addView(label("Analytics", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("‹ Back", 13f, blue, true).apply { setOnClickListener { page = "MORE"; renderPage() } })
+        })
+        c.addView(space(12))
+        c.addView(statCard("TOTAL TRADES", total.toString()))
+        c.addView(space(8))
+        val r = horizontal()
+        r.addView(statCard("WINS", wins.toString()), LinearLayout.LayoutParams(0, dp(72), 1f).apply { marginEnd = dp(5) })
+        r.addView(statCard("LOSSES", losses.toString()), LinearLayout.LayoutParams(0, dp(72), 1f).apply { marginStart = dp(5) })
+        c.addView(r)
+        c.addView(space(8))
+        c.addView(panelBox().apply {
+            addView(label("Net practice result", 11f, muted))
+            addView(label((if (net >= 0) "+" else "") + "$" + fmt.format(net), 24f, if (net >= 0) green else red, true))
+        })
+        return scrollPage(c)
+    }
+
+    private fun simplePage(title: String, subtitle: String, desc: String): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        c.addView(horizontal().apply {
+            addView(label(title, 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("‹ Back", 13f, blue, true).apply { setOnClickListener { page = "MORE"; renderPage() } })
+        })
+        c.addView(space(12))
+        c.addView(panelBox().apply {
+            addView(label(subtitle, 15f, white, true))
+            addView(label(desc, 12f, muted))
+        })
+        return scrollPage(c)
+    }
+
+    private fun settingsPage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        c.addView(horizontal().apply {
+            addView(label("Settings", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("‹ Back", 13f, blue, true).apply { setOnClickListener { page = "MORE"; renderPage() } })
+        })
+        c.addView(space(12))
+        c.addView(menuRow("Reset practice account", "↻") {
+            AlertDialog.Builder(this)
+                .setTitle("Reset practice account?")
+                .setMessage("Your virtual balance will return to $10,000 and practice history will be cleared.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Reset") { _, _ ->
+                    balance = 10000.0
+                    completed.clear()
+                    positions.clear()
+                    persist()
+                    renderPage()
+                    updateBalance()
+                }.show()
+        })
+        c.addView(menuRow("Dark appearance", "On") {})
+        return scrollPage(c)
+    }
+
+    private fun actionButton(title: String, color: Int): TextView = label(title, 14f, Color.WHITE, true).apply {
+        gravity = Gravity.CENTER
+        background = rounded(color, 8)
+    }
+
+    private fun openPracticePosition(side: String) {
+        if (price <= 0.0) {
+            Toast.makeText(this, "Waiting for live market data", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (stake <= 0.0 || stake > balance) {
+            Toast.makeText(this, "Choose an amount within your demo balance", Toast.LENGTH_SHORT).show()
+            return
+        }
+        balance -= stake
+        positions.add(Position(side, symbols[symbolIndex], stake, price, System.currentTimeMillis() + durationSeconds[durationIndex] * 1000L))
+        persist()
+        updateBalance()
+        refreshOpenPositions()
+    }
+
+    private fun refreshOpenPositions() {
+        val list = positionList ?: return
+        list.removeAllViews()
+        if (positions.isEmpty()) {
+            list.addView(label("No open trades", 11f, muted).apply { setPadding(dp(4), dp(6), 0, dp(6)) })
+            return
+        }
+        positions.toList().forEach { p ->
+            val row = horizontal().apply {
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                background = rounded(panel, 8)
+            }
+            val remain = max(0L, (p.expiry - System.currentTimeMillis() + 999L) / 1000L)
+            row.addView(label(p.symbol + "   " + p.side, 12f, if (p.side == "UP") green else red, true), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label(remain.toString() + "s", 12f, white, true))
+            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
+        settlePositions()
+    }
+
+    private fun settlePositions() {
+        val now = System.currentTimeMillis()
+        val finished = positions.filter { it.expiry <= now && price > 0 }
+        if (finished.isEmpty()) return
+        finished.forEach { p ->
+            val win = if (p.side == "UP") price > p.entry else price < p.entry
+            val amount = if (win) p.stake * payout else -p.stake
+            val returned = if (win) p.stake * (1.0 + payout) else 0.0
+            balance += returned
+            completed.add(0, TradeRecord(p.side, p.symbol, p.stake, p.entry, price, amount, now))
+        }
+        positions.removeAll(finished.toSet())
+        persist()
+        updateBalance()
+        if (page == "HISTORY" || page == "ACTIVITY" || page == "ANALYTICS") renderPage()
+        refreshOpenPositions()
+    }
+
+    private fun updateBalance() {
+        balanceText?.text = "$" + fmt.format(balance)
+    }
+
+    private fun persist() {
+        val arr = JSONArray()
+        completed.take(100).forEach { t ->
+            arr.put(JSONObject().put("side", t.side).put("symbol", t.symbol).put("stake", t.stake)
+                .put("entry", t.entry).put("exit", t.exit).put("result", t.result).put("time", t.time))
+        }
+        getSharedPreferences("quotexx_demo", MODE_PRIVATE).edit()
+            .putFloat("balance", balance.toFloat())
+            .putString("history", arr.toString())
+            .apply()
+    }
+
+    private fun restoreHistory(raw: String) {
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                completed.add(TradeRecord(o.getString("side"), o.getString("symbol"), o.getDouble("stake"),
+                    o.getDouble("entry"), o.getDouble("exit"), o.getDouble("result"), o.getLong("time")))
+            }
+        } catch (_: Exception) { completed.clear() }
+    }
+
+    private fun winRate(): String {
+        if (completed.isEmpty()) return "0"
+        return ((completed.count { it.result > 0 } * 100) / completed.size).toString()
+    }
+
+    private fun showBalanceMenu() {
+        AlertDialog.Builder(this)
+            .setTitle("Demo balance")
+            .setItems(arrayOf("Reset to $10,000", "View practice activity")) { _, which ->
+                if (which == 0) {
+                    balance = 10000.0
+                    persist()
+                    updateBalance()
+                } else {
+                    page = "HISTORY"
+                    renderPage()
+                }
             }.show()
     }
 
@@ -272,29 +669,27 @@ class MainActivity : Activity() {
         val symbol = symbols[symbolIndex]
         thread {
             try {
-                val conn = URL("https://api.binance.com/api/v3/ticker/price?symbol=$symbol").openConnection() as HttpURLConnection
+                val conn = URL("https://api.binance.com/api/v3/ticker/price?symbol=" + symbol).openConnection() as HttpURLConnection
                 conn.connectTimeout = 7000
                 conn.readTimeout = 7000
                 conn.setRequestProperty("Accept", "application/json")
-                val json = conn.inputStream.bufferedReader().use { it.readText() }
+                val raw = conn.inputStream.bufferedReader().use { it.readText() }
                 conn.disconnect()
-                val latest = org.json.JSONObject(json).getDouble("price")
+                val latest = JSONObject(raw).getDouble("price")
                 runOnUiThread {
                     previousPrice = if (price == 0.0) latest else price
                     price = latest
-                    priceLabel?.text = formatPrice(latest)
-                    val diff = if (previousPrice == 0.0) 0.0 else ((latest - previousPrice) / previousPrice) * 100.0
-                    changeLabel?.text = String.format(Locale.US, "%+.3f%%   ·   Live market", diff)
-                    changeLabel?.setTextColor(if (diff >= 0) green else red)
-                    connectionLabel?.text = "● Live"
-                    connectionLabel?.setTextColor(green)
+                    priceText?.text = formatPrice(latest)
+                    val diff = if (previousPrice == 0.0) 0.0 else (latest - previousPrice) * 100.0 / previousPrice
+                    marketStatus?.text = String.format(Locale.US, "● LIVE  %+.3f%%", diff)
+                    marketStatus?.setTextColor(if (diff >= 0) green else red)
                     chart?.updateLastPrice(latest)
                     settlePositions()
                 }
             } catch (_: Exception) {
                 runOnUiThread {
-                    connectionLabel?.text = "● Reconnecting"
-                    connectionLabel?.setTextColor(red)
+                    marketStatus?.text = "● RECONNECTING"
+                    marketStatus?.setTextColor(red)
                 }
             }
         }
@@ -302,9 +697,10 @@ class MainActivity : Activity() {
 
     private fun fetchCandles() {
         val symbol = symbols[symbolIndex]
+        val selectedInterval = interval
         thread {
             try {
-                val conn = URL("https://api.binance.com/api/v3/klines?symbol=$symbol&interval=1m&limit=70").openConnection() as HttpURLConnection
+                val conn = URL("https://api.binance.com/api/v3/klines?symbol=" + symbol + "&interval=" + selectedInterval + "&limit=70").openConnection() as HttpURLConnection
                 conn.connectTimeout = 8000
                 conn.readTimeout = 8000
                 val arr = JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
@@ -315,70 +711,18 @@ class MainActivity : Activity() {
                     result.add(Candle(k.getString(1).toDouble(), k.getString(2).toDouble(), k.getString(3).toDouble(), k.getString(4).toDouble()))
                 }
                 runOnUiThread {
-                    candles = result
-                    chart?.setCandles(candles)
+                    if (selectedInterval == interval && symbol == symbols[symbolIndex]) {
+                        candles = result
+                        chart?.setCandles(result)
+                    }
                 }
             } catch (_: Exception) {
-                runOnUiThread { connectionLabel?.text = "● Chart unavailable" }
+                runOnUiThread { marketStatus?.text = "● CHART UNAVAILABLE" }
             }
         }
     }
 
-    private fun placeTrade(side: String) {
-        if (price <= 0.0) {
-            Toast.makeText(this, "Waiting for live market price.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val stake = stakeInput?.text?.toString()?.toDoubleOrNull() ?: 0.0
-        if (stake <= 0.0 || stake > balance) {
-            Toast.makeText(this, "Enter a valid investment within your virtual balance.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        balance -= stake
-        balanceLabel?.text = "$" + fmt.format(balance)
-        positions.add(Position(side, stake, price, System.currentTimeMillis() + selectedExpiry * 1000))
-        renderPositions()
-        Toast.makeText(this, "$side position opened", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun settlePositions() {
-        val now = System.currentTimeMillis()
-        val finished = positions.filter { it.expiry <= now }
-        if (finished.isEmpty()) return
-        finished.forEach { p ->
-            val win = if (p.side == "UP") price > p.entry else price < p.entry
-            val returned = if (win) p.stake * (1.0 + payout) else 0.0
-            balance += returned
-            val outcome = if (win) "WIN" else "LOSS"
-            val color = if (win) green else red
-            historyBox?.addView(text("${p.side}  ·  $outcome     ${formatPrice(p.entry)} → ${formatPrice(price)}     ${if (win) "+" else "-"}$${fmt.format(if (win) p.stake * payout else p.stake)}", 12f, color).apply {
-                setPadding(0, dp(8), 0, dp(8))
-            }, 0)
-        }
-        positions.removeAll(finished.toSet())
-        balanceLabel?.text = "$" + fmt.format(balance)
-        renderPositions()
-    }
-
-    private fun renderPositions() {
-        historyBox?.removeAllViews()
-        if (positions.isEmpty()) {
-            historyBox?.addView(text("No open positions", 12f, muted).apply { setPadding(0, dp(8), 0, dp(8)) })
-        } else positions.forEach { p ->
-            val remaining = max(0L, (p.expiry - System.currentTimeMillis()) / 1000)
-            historyBox?.addView(text("${p.side}  ·  ${fmt.format(p.stake)}     Entry ${formatPrice(p.entry)}     ${remaining}s", 12f, if (p.side == "UP") green else red).apply {
-                setPadding(0, dp(8), 0, dp(8))
-            })
-        }
-        if (completed.isNotEmpty()) {
-            historyBox?.addView(text("RECENT", 10f, muted, true).apply { setPadding(0, dp(10), 0, dp(4)) })
-            completed.take(10).forEach { line ->
-                historyBox?.addView(text(line, 11f, white).apply { setPadding(0, dp(6), 0, dp(6)) })
-            }
-        }
-    }
-
-    private fun formatPrice(value: Double): String = if (value >= 1000) DecimalFormat("#,##0.00").format(value) else DecimalFormat("0.00000").format(value)
+    private fun formatPrice(v: Double): String = if (v >= 1000) DecimalFormat("#,##0.00").format(v) else DecimalFormat("0.00000").format(v)
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
@@ -386,10 +730,15 @@ class MainActivity : Activity() {
     }
 
     inner class CandleChart(context: android.content.Context) : View(context) {
-        private val grid = android.graphics.Paint( android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(42, 51, 67); strokeWidth = dp(1).toFloat() }
-        private val wick = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(1).toFloat() }
-        private val body = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        private val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = dp(9).toFloat() }
+        private val grid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(55, 62, 82); strokeWidth = dp(1).toFloat() }
+        private val wick = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = dp(1.2f.toInt()).toFloat() }
+        private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = muted; textSize = dp(10).toFloat() }
+        private val currentLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(205, 213, 228)
+            strokeWidth = dp(1).toFloat()
+            pathEffect = DashPathEffect(floatArrayOf(dp(7).toFloat(), dp(5).toFloat()), 0f)
+        }
         private var data: List<Candle> = emptyList()
 
         fun setCandles(items: List<Candle>) { data = items.toList(); invalidate() }
@@ -401,48 +750,51 @@ class MainActivity : Activity() {
             }
         }
 
-        override fun onDraw(canvas: android.graphics.Canvas) {
+        override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat()
             val h = height.toFloat()
-            val left = dp(8).toFloat()
-            val right = w - dp(52)
-            val top = dp(12).toFloat()
-            val bottom = h - dp(18)
+            val left = dp(3).toFloat()
+            val right = w - dp(60)
+            val top = dp(8).toFloat()
+            val bottom = h - dp(10)
             for (i in 0..4) {
                 val y = top + (bottom - top) * i / 4f
                 canvas.drawLine(left, y, right, y, grid)
+                canvas.drawText((4 - i).toString(), right + dp(7), y + dp(3), textPaint)
             }
             for (i in 0..5) {
                 val x = left + (right - left) * i / 5f
                 canvas.drawLine(x, top, x, bottom, grid)
             }
             if (data.isEmpty()) {
-                label.textSize = dp(12).toFloat()
-                canvas.drawText("Loading market candles…", left + dp(12), h / 2f, label)
+                canvas.drawText("Loading market data…", left + dp(12), h / 2f, textPaint)
                 return
             }
-            val minP = data.minOf { it.low }
-            val maxP = data.maxOf { it.high }
-            val range = max(0.0000001, maxP - minP)
-            fun y(v: Double) = (bottom - ((v - minP) / range).toFloat() * (bottom - top))
+            val low = data.minOf { it.low }
+            val high = data.maxOf { it.high }
+            val range = max(0.0000001, high - low)
+            fun y(v: Double): Float = bottom - ((v - low) / range).toFloat() * (bottom - top)
             val step = (right - left) / data.size
             val candleWidth = max(dp(2).toFloat(), step * 0.62f)
-            data.forEachIndexed { i, c ->
+            data.forEachIndexed { i, candle ->
                 val x = left + i * step + step / 2f
-                val color = if (c.close >= c.open) green else red
-                wick.color = color
-                body.color = color
-                canvas.drawLine(x, y(c.high), x, y(c.low), wick)
-                val y1 = y(max(c.open, c.close))
-                val y2 = y(min(c.open, c.close))
+                val up = candle.close >= candle.open
+                val c = if (up) green else red
+                wick.color = c
+                body.color = c
+                canvas.drawLine(x, y(candle.high), x, y(candle.low), wick)
+                val y1 = y(max(candle.open, candle.close))
+                val y2 = y(min(candle.open, candle.close))
                 canvas.drawRect(x - candleWidth / 2f, y1, x + candleWidth / 2f, max(y1 + dp(2), y2), body)
             }
-            label.textSize = dp(9).toFloat()
-            for (i in 0..4) {
-                val v = maxP - range * i / 4.0
-                canvas.drawText(formatPrice(v), right + dp(4), top + (bottom - top) * i / 4f + dp(3), label)
-            }
+            val last = data.last().close
+            canvas.drawLine(left, y(last), right, y(last), currentLine)
+            textPaint.color = blue
+            textPaint.textSize = dp(11).toFloat()
+            canvas.drawText(formatPrice(last), right + dp(4), y(last) - dp(5), textPaint)
+            textPaint.color = muted
+            textPaint.textSize = dp(10).toFloat()
         }
     }
 }
