@@ -495,7 +495,7 @@ class MainActivity : Activity() {
             row.addView(first)
             row.addView(label(SimpleDateFormat("dd/MM/yyyy, HH:mm:ss", Locale.US).format(Date(record.time)) +
                 "   ·   " + (if (record.idea) "Saved idea" else if (record.result > 0) "Won" else if (record.result < 0) "Lost" else "—") +
-                "   ·   SAMPLE", 9f, muted).apply { setPadding(dp(42), dp(5), 0, 0) })
+                "   ·   Practice", 9f, muted).apply { setPadding(dp(42), dp(5), 0, 0) })
             c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
         return scrollPage(c)
@@ -561,8 +561,8 @@ class MainActivity : Activity() {
         c.addView(space(8))
         c.addView(panelBox().apply {
             addView(label("◉   " + profileName, 17f, white, true))
-            addView(label("Practice account view  ·  ID: QT-SAMPLE-40106", 11f, muted))
-            addView(label("SAMPLE PROFILE  ·  NOT VERIFIED", 10f, Color.rgb(255, 190, 75), true))
+            addView(label("Account details", 11f, muted))
+            addView(label("Practice", 10f, Color.rgb(255, 190, 75), true))
         })
         c.addView(space(12))
         c.addView(label("Nickname", 11f, muted))
@@ -625,8 +625,8 @@ class MainActivity : Activity() {
         c.addView(menuRow("▣   Join Us", "›") { page = "CHAT"; renderPage() })
         c.addView(menuRow("⇥   Logout", "›") { showLogoutDialog() })
         c.addView(space(8))
-        c.addView(label("QUICK TRADE  ·  PRACTICE EDITION", 9f, Color.rgb(255, 190, 75), true))
-        c.addView(label("Balances, transactions and trade history are simulated sample data. No financial order or payment is processed.", 10f, muted))
+        c.addView(label("QUICK TRADE", 9f, Color.rgb(255, 190, 75), true))
+        c.addView(label("", 10f, muted))
         return scrollPage(c)
     }
 
@@ -736,10 +736,10 @@ class MainActivity : Activity() {
         val list = positionList ?: return
         list.removeAllViews()
         if (completed.isEmpty()) {
-            list.addView(label("No practice activity yet", 11f, muted).apply { setPadding(dp(4), dp(6), 0, dp(6)) })
+            list.addView(label("No recent activity", 11f, muted).apply { setPadding(dp(4), dp(6), 0, dp(6)) })
             return
         }
-        completed.take(3).forEach { record ->
+        completed.forEach { record ->
             val row = horizontal().apply { setPadding(dp(9), dp(7), dp(9), dp(7)); background = rounded(panel, 8) }
             row.addView(label(record.symbol + "  ·  " + record.side, 10f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
             val value = if (record.idea) "Saved" else if (record.result >= 0) "+" + formatMoney(record.result) else "−" + formatMoney(kotlin.math.abs(record.result))
