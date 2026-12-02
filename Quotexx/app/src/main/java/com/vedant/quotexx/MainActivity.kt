@@ -173,7 +173,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(10), dp(8))
             background = rounded(panel, 0)
         }
-        val demo = label(if (isShowcaseAccount) "◈  PRACTICE" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
+        val demo = label(if (isShowcaseAccount) "◈  REAL" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
         demo.setPadding(dp(9), dp(9), dp(9), dp(9))
         demo.background = rounded(panel2, 9)
         demo.setOnClickListener { showAccountMenu() }
@@ -554,7 +554,7 @@ class MainActivity : Activity() {
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
         val titleRow = horizontal()
         titleRow.addView(label("My account", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        titleRow.addView(label(if (isShowcaseAccount) "PRACTICE" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
+        titleRow.addView(label(if (isShowcaseAccount) "REAL" else "DEMO", 11f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else green, true))
         c.addView(titleRow)
         c.addView(space(14))
         c.addView(label("Personal data", 16f, white, true))
@@ -828,7 +828,7 @@ class MainActivity : Activity() {
 
     private fun showAccountMenu() {
         val options = arrayOf(
-            (if (isShowcaseAccount) "✓  PRACTICE · " else "   PRACTICE · ") + "₹" + fmt.format(showcaseBalance),
+            (if (isShowcaseAccount) "✓  REAL · " else "   REAL · ") + "₹" + fmt.format(showcaseBalance),
             (if (!isShowcaseAccount) "✓  DEMO · " else "   DEMO · ") + "$" + fmt.format(demoBalance)
         )
         AlertDialog.Builder(this).setTitle("Switch account")
@@ -921,7 +921,7 @@ class MainActivity : Activity() {
             addView(label("‹ Back", 12f, blue, true).apply { setOnClickListener { page = "HELP"; renderPage() } })
         })
         c.addView(space(8))
-        c.addView(label("PRACTICE ACCOUNT BALANCE", 10f, muted, true))
+        c.addView(label("ACCOUNT BALANCE · PRACTICE", 10f, muted, true))
         c.addView(label("₹" + fmt.format(showcaseBalance), 25f, white, true))
         c.addView(menuRow("Edit account balance", "✎") { editShowcaseBalance() })
         c.addView(menuRow("Add win / loss", "＋") { addShowcaseTrade() })
