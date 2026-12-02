@@ -28,7 +28,7 @@ import kotlin.math.min
 
 data class Candle(val open: Double, val high: Double, val low: Double, val close: Double)
 data class Position(val side: String, val symbol: String, val stake: Double, val entry: Double, val expiry: Long)
-data class TradeRecord(val side: String, val symbol: String, val stake: Double, val entry: Double, val exit: Double, val result: Double, val time: Long, val idea: Boolean = false)
+data class TradeRecord(val side: String, val symbol: String, val stake: Double, val entry: Double, val exit: Double, val result: Double, val time: Long, val idea: Boolean = false, val duration: String = "00:15")
 data class ShowcaseTransaction(val id: String, val type: String, val detail: String, val amount: Double, val time: Long)
 
 class MainActivity : Activity() {
@@ -106,7 +106,11 @@ class MainActivity : Activity() {
         window.decorView.systemUiVisibility = 0
         val prefs = getSharedPreferences("quotexx_demo", MODE_PRIVATE)
         demoBalance = prefs.getFloat("demoBalance", 10000f).toDouble()
-        showcaseBalance = prefs.getFloat("showcaseBalance", 50106f).toDouble()
+        showcaseBalance = prefs.getFloat("showcaseBalance", 40106f).toDouble()
+        if (!prefs.getBoolean("accountBalanceV3", false)) {
+            showcaseBalance = 40106.0
+            prefs.edit().putFloat("showcaseBalance", showcaseBalance.toFloat()).putBoolean("accountBalanceV3", true).apply()
+        }
         isShowcaseAccount = prefs.getBoolean("showcase", true)
         profileName = prefs.getString("nickname", "Trader") ?: "Trader"
         restoreHistory(prefs.getString("history", "[]") ?: "[]")
@@ -241,6 +245,7 @@ class MainActivity : Activity() {
             "SIGNALS" -> simplePage("Signals", "Market overview", "Educational market observations only.")
             "TOP" -> topPage()
             "HELP" -> helpPage()
+            "FOR_YOU" -> forYouPage()
             "CHAT" -> chatPage()
             "ACTIVITY" -> historyPage()
             "SETTINGS" -> settingsPage()
@@ -425,61 +430,55 @@ class MainActivity : Activity() {
     }
 
 
+
     private fun historyPage(): View {
-        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        val c = vertical().apply { setPadding(dp(12), dp(10), dp(12), dp(10)) }
         c.addView(horizontal().apply {
-            addView(label("Trades", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(label("SAMPLE", 10f, Color.rgb(255, 190, 75), true))
+            addView(label("Trades", 21f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("PRACTICE", 9f, Color.rgb(255, 190, 75), true))
         })
-        c.addView(label("Trade history", 11f, muted))
-        c.addView(space(10))
-        val stats = horizontal()
-        val wins = completed.filter { !it.idea && it.result > 0 }
-        val losses = completed.filter { !it.idea && it.result < 0 }
-        stats.addView(statCard("TOTAL", completed.count { !it.idea }.toString()), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginEnd = dp(4) })
-        stats.addView(statCard("WON", "₹" + fmt.format(wins.sumOf { it.result })), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        stats.addView(statCard("LOST", "₹" + fmt.format(losses.sumOf { kotlin.math.abs(it.result) })), LinearLayout.LayoutParams(0, dp(70), 1f).apply { marginStart = dp(4) })
-        c.addView(stats)
-        c.addView(space(10))
-        val filters = horizontal().apply { background = rounded(panel, 9); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+        val filters = horizontal().apply {
+            background = rounded(panel, 9)
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
         listOf("ALL", "SUCCESSFUL", "FAILED").forEach { f ->
-            val textValue = when (f) { "SUCCESSFUL" -> "Successful"; "FAILED" -> "Failed"; else -> "All" }
-            val item = label(textValue, 10f, if (historyFilter == f) white else muted, historyFilter == f).apply {
+            val title = when (f) { "SUCCESSFUL" -> "Successful"; "FAILED" -> "Failed"; else -> "All" }
+            val item = label(title, 11f, if (historyFilter == f) white else muted, historyFilter == f).apply {
                 gravity = Gravity.CENTER
                 background = if (historyFilter == f) rounded(Color.rgb(22, 91, 163), 7) else rounded(panel, 7)
                 setOnClickListener { historyFilter = f; renderPage() }
             }
-            filters.addView(item, LinearLayout.LayoutParams(0, dp(34), 1f).apply { marginEnd = dp(3) })
+            filters.addView(item, LinearLayout.LayoutParams(0, dp(35), 1f).apply { marginEnd = dp(3) })
         }
-        c.addView(filters)
-        c.addView(space(8))
+        c.addView(filters, LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(7) })
         val shown = when (historyFilter) {
             "SUCCESSFUL" -> completed.filter { !it.idea && it.result > 0 }
             "FAILED" -> completed.filter { !it.idea && it.result < 0 }
             else -> completed.toList()
         }
-        if (shown.isEmpty()) c.addView(panelBox().apply {
-            addView(label("No records in this filter", 13f, white, true))
-            addView(label("Sample trades and saved paper ideas appear here.", 10f, muted))
-        })
+        if (shown.isEmpty()) {
+            c.addView(label("No trades yet", 13f, muted).apply { setPadding(dp(8), dp(18), 0, dp(18)) })
+        }
         shown.forEach { record ->
-            val row = panelBox(10)
-            val top = horizontal()
-            top.addView(label(record.symbol + "  (SAMPLE)", 13f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-            val amount = when {
-                record.idea -> "SAVED IDEA"
+            val row = vertical().apply { setPadding(dp(8), dp(9), dp(8), dp(8)) }
+            val first = horizontal()
+            val pair = if (record.symbol.endsWith("(OTC)")) record.symbol else record.symbol
+            first.addView(label(pair, 12f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val resultText = when {
+                record.idea -> "SAVED"
                 record.result > 0 -> "+" + formatMoney(record.result)
                 record.result < 0 -> "−" + formatMoney(kotlin.math.abs(record.result))
-                else -> "SAMPLE"
+                else -> "—"
             }
-            top.addView(label(amount, 11f, if (record.result > 0) green else if (record.result < 0) red else Color.rgb(255, 190, 75), true))
-            row.addView(top)
-            val detail = horizontal().apply { setPadding(0, dp(6), 0, 0) }
-            detail.addView(label(record.side + "  ·  " + formatPrice(record.entry) + " → " + formatPrice(record.exit), 10f, muted), LinearLayout.LayoutParams(0, -2, 1f))
-            detail.addView(label(SimpleDateFormat("dd/MM  HH:mm", Locale.US).format(Date(record.time)), 9f, muted))
-            row.addView(detail)
-            row.addView(label(if (record.idea) "PAPER IDEA · NO ORDER PLACED" else "SIMULATED SAMPLE RECORD", 8f, Color.rgb(255, 190, 75), true).apply { setPadding(0, dp(5), 0, 0) })
-            c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            first.addView(label(resultText, 12f, if (record.result > 0) green else if (record.result < 0) red else muted, true))
+            row.addView(first)
+            val second = horizontal().apply { setPadding(0, dp(4), 0, 0) }
+            val side = if (record.side.contains("DOWN")) "↓" else "↑"
+            second.addView(label(side + " " + record.duration + "  ·  " + SimpleDateFormat("dd/MM/yyyy, HH:mm", Locale.US).format(Date(record.time)), 9f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+            second.addView(label(if (record.idea) "Saved" else if (record.result > 0) "Won" else if (record.result < 0) "Lost" else "—", 10f, if (record.result > 0) green else if (record.result < 0) red else muted, true))
+            row.addView(second)
+            c.addView(row, LinearLayout.LayoutParams(-1, -2))
+            c.addView(divider(), LinearLayout.LayoutParams(-1, dp(1)))
         }
         return scrollPage(c)
     }
@@ -744,7 +743,7 @@ class MainActivity : Activity() {
         val arr = JSONArray()
         completed.forEach { t ->
             arr.put(JSONObject().put("side", t.side).put("symbol", t.symbol).put("stake", t.stake)
-                .put("entry", t.entry).put("exit", t.exit).put("result", t.result).put("time", t.time).put("idea", t.idea))
+                .put("entry", t.entry).put("exit", t.exit).put("result", t.result).put("time", t.time).put("idea", t.idea).put("duration", t.duration))
         }
         val tx = JSONArray()
         transactions.forEach { t ->
@@ -765,7 +764,7 @@ class MainActivity : Activity() {
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
                 completed.add(TradeRecord(o.getString("side"), o.getString("symbol"), o.getDouble("stake"),
-                    o.getDouble("entry"), o.getDouble("exit"), o.getDouble("result"), o.getLong("time"), o.optBoolean("idea", false)))
+                    o.getDouble("entry"), o.getDouble("exit"), o.getDouble("result"), o.getLong("time"), o.optBoolean("idea", false), o.optString("duration", "00:15")))
             }
         } catch (_: Exception) { completed.clear() }
     }
@@ -786,7 +785,7 @@ class MainActivity : Activity() {
         transactions.clear()
         val now = System.currentTimeMillis()
         val samples = listOf(
-            TradeRecord("UP", "USD/ZAR (OTC)", 5000.0, 18.421, 18.489, 12700.0, now - 7200000L),
+            TradeRecord("UP", "USD/ZAR (OTC)", 5000.0, 18.421, 18.489, 2700.0, now - 7200000L),
             TradeRecord("DOWN", "CAD/CHF (OTC)", 4000.0, 0.6421, 0.6415, 8400.0, now - 6100000L),
             TradeRecord("UP", "EUR/JPY", 7000.0, 162.440, 162.510, 15300.0, now - 4900000L),
             TradeRecord("UP", "GBP/USD", 3000.0, 1.2710, 1.2721, 4200.0, now - 3500000L),
@@ -797,7 +796,7 @@ class MainActivity : Activity() {
         samples.forEachIndexed { index, t ->
             transactions.add(ShowcaseTransaction("SAMPLE-PAY-00" + (index + 1), "Practice result", t.symbol + " · " + t.side, t.result, t.time))
         }
-        showcaseBalance = 50106.0
+        showcaseBalance = 40106.0
         prefs.edit().putBoolean("showcaseSeeded", true).putFloat("showcaseBalance", showcaseBalance.toFloat()).apply()
         persist()
     }
@@ -875,26 +874,122 @@ class MainActivity : Activity() {
         return scrollPage(c)
     }
 
+
     private fun helpPage(): View {
         val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
-        c.addView(label("Help centre", 22f, white, true))
-        c.addView(label("Quick answers about Quick Trade", 10f, muted))
+        c.addView(label("Help", 22f, white, true))
+        c.addView(label("Quick Trade", 10f, muted))
         c.addView(space(10))
         val entries = listOf(
-            "Switching accounts" to "Tap REAL or DEMO in the top bar. Both balances are virtual and stored on this device.",
-            "Market data" to "Saved candles appear immediately when available. The app then refreshes quotes and candles from a public crypto market feed.",
-            "Buy and Sell buttons" to "These open a paper-trading preview. Saving an idea adds a note only; it does not place an order or change your balance.",
-            "Deposits and withdrawals" to "No real payment provider is connected. Deposit adds virtual sample funds; withdrawal is disabled.",
-            "Trade history" to "Open More, then Trades to filter the sample history by all, successful, or failed records."
+            "Market data" to "Market prices and saved charts refresh when connected.",
+            "Chart controls" to "Choose a market and timeframe from the trading screen.",
+            "Account switch" to "Use the account selector in the top bar."
         )
         entries.forEach { (question, answer) ->
-            c.addView(menuRow(question, "＋") {
+            c.addView(menuRow(question, "›") {
                 AlertDialog.Builder(this).setTitle(question).setMessage(answer).setPositiveButton("OK", null).show()
             })
         }
-        c.addView(space(8))
-        c.addView(menuRow("Contact showcase support", "›") { page = "CHAT"; renderPage() })
+        c.addView(space(12))
+        c.addView(menuRow("For You", "›") { page = "FOR_YOU"; renderPage() })
         return scrollPage(c)
+    }
+
+    private fun forYouPage(): View {
+        val c = vertical().apply { setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        c.addView(horizontal().apply {
+            addView(label("For You", 22f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("‹ Back", 12f, blue, true).apply { setOnClickListener { page = "HELP"; renderPage() } })
+        })
+        c.addView(space(8))
+        c.addView(label("Practice account balance", 11f, muted))
+        c.addView(label("₹" + fmt.format(showcaseBalance), 24f, white, true))
+        c.addView(space(8))
+        c.addView(menuRow("Edit account balance", "✎") { editShowcaseBalance() })
+        c.addView(menuRow("Add trade result", "＋") { addShowcaseTrade() })
+        c.addView(space(8))
+        c.addView(label("Entries created here are saved as practice sample history.", 10f, muted))
+        return scrollPage(c)
+    }
+
+    private fun editShowcaseBalance() {
+        val input = EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(fmt.format(showcaseBalance))
+            setTextColor(white)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(panel, 8)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Edit practice balance")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val value = input.text.toString().replace(",", "").toDoubleOrNull()
+                if (value == null || value < 0.0) {
+                    Toast.makeText(this, "Enter a valid balance", Toast.LENGTH_SHORT).show()
+                } else {
+                    showcaseBalance = value
+                    persist()
+                    updateBalance()
+                    renderPage()
+                    Toast.makeText(this, "Balance updated", Toast.LENGTH_SHORT).show()
+                }
+            }.show()
+    }
+
+    private fun addShowcaseTrade() {
+        val form = vertical().apply { setPadding(dp(18), dp(8), dp(18), 0) }
+        fun field(hintText: String, initial: String = "", numeric: Boolean = false): EditText =
+            EditText(this).apply {
+                hint = hintText
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 14f
+                setSingleLine(true)
+                if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setText(initial)
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                background = rounded(panel, 8)
+            }
+        val pairs = listOf("BTC/USDT (OTC)", "ETH/USDT (OTC)", "SOL/USDT (OTC)", "BNB/USDT (OTC)", "XRP/USDT (OTC)", "USD/ZAR (OTC)", "CAD/CHF (OTC)", "EUR/JPY", "GBP/USD", "USD/JPY")
+        val pair = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, pairs) }
+        val outcome = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Win", "Loss")) }
+        val duration = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("00:15", "00:30", "01:00", "05:00")) }
+        val amount = field("Result amount (₹)", "1000", true)
+        val whenField = field("Date and time (dd/MM/yyyy HH:mm)", SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).format(Date()))
+        form.addView(label("Pair", 10f, muted)); form.addView(pair, LinearLayout.LayoutParams(-1, dp(44)))
+        form.addView(space(5)); form.addView(label("Result", 10f, muted)); form.addView(outcome, LinearLayout.LayoutParams(-1, dp(44)))
+        form.addView(space(5)); form.addView(label("Amount (₹)", 10f, muted)); form.addView(amount, LinearLayout.LayoutParams(-1, dp(46)))
+        form.addView(space(5)); form.addView(label("Duration", 10f, muted)); form.addView(duration, LinearLayout.LayoutParams(-1, dp(44)))
+        form.addView(space(5)); form.addView(label("Date and time", 10f, muted)); form.addView(whenField, LinearLayout.LayoutParams(-1, dp(46)))
+        val dialog = AlertDialog.Builder(this).setTitle("Add sample trade")
+            .setView(form).setNegativeButton("Cancel", null)
+            .setPositiveButton("Add", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val amountValue = amount.text.toString().replace(",", "").toDoubleOrNull()
+                val parser = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).apply { isLenient = false }
+                val timestamp = try { parser.parse(whenField.text.toString())?.time } catch (_: Exception) { null }
+                if (amountValue == null || amountValue <= 0.0 || timestamp == null) {
+                    Toast.makeText(this, "Check the amount and date/time", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val won = outcome.selectedItemPosition == 0
+                val signedResult = if (won) amountValue else -amountValue
+                val selectedPair = pairs[pair.selectedItemPosition]
+                val selectedDuration = duration.selectedItem.toString()
+                val now = System.currentTimeMillis()
+                completed.add(0, TradeRecord(if (won) "UP" else "DOWN", selectedPair, amountValue, 0.0, 0.0, signedResult, timestamp, false, selectedDuration))
+                showcaseBalance = max(0.0, showcaseBalance + signedResult)
+                transactions.add(0, ShowcaseTransaction("SAMPLE-TRD-" + now.toString().takeLast(7), "Practice result", selectedPair + " · " + if (won) "Won" else "Lost" + " · " + selectedDuration, signedResult, timestamp))
+                persist()
+                updateBalance()
+                dialog.dismiss()
+                renderPage()
+            }
+        }
+        dialog.show()
     }
 
     private fun chatPage(): View {
