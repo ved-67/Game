@@ -937,8 +937,9 @@ class MainActivity : Activity() {
                 AlertDialog.Builder(this@MainActivity).setTitle("Delete sample entry")
                     .setNegativeButton("Cancel", null).setPositiveButton("Delete") { _, _ ->
                         val removed = completed.removeAt(index)
+                        showcaseBalance = max(0.0, showcaseBalance - removed.result)
                         transactions.removeAll { it.type == "Practice result" && it.time == removed.time && it.detail.startsWith(removed.symbol) }
-                        persist(); renderPage()
+                        persist(); updateBalance(); renderPage()
                     }.show()
             } })
             row.addView(line)
