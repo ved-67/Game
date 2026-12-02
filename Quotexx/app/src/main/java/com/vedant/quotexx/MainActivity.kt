@@ -54,7 +54,7 @@ class MainActivity : Activity() {
     private var previousPrice = 0.0
     private var isShowcaseAccount = true
     private var demoBalance = 10000.0
-    private var showcaseBalance = 50106.0
+    private var showcaseBalance = 40106.0
     private var balance: Double
         get() = if (isShowcaseAccount) showcaseBalance else demoBalance
         set(value) { if (isShowcaseAccount) showcaseBalance = value else demoBalance = value }
@@ -115,6 +115,20 @@ class MainActivity : Activity() {
         profileName = prefs.getString("nickname", "Trader") ?: "Trader"
         restoreHistory(prefs.getString("history", "[]") ?: "[]")
         restoreTransactions(prefs.getString("transactions", "[]") ?: "[]")
+        if (!prefs.getBoolean("historyTotalsV3", false)) {
+            val oldSeedIndex = completed.indexOfFirst { it.symbol == "USD/ZAR (OTC)" && it.result > 10000.0 }
+            if (oldSeedIndex >= 0) {
+                completed[oldSeedIndex] = completed[oldSeedIndex].copy(result = 2700.0)
+                for (i in transactions.indices) {
+                    val tx = transactions[i]
+                    if (tx.type.contains("result", true) && tx.detail.contains("USD/ZAR (OTC)")) {
+                        transactions[i] = tx.copy(amount = 2700.0)
+                    }
+                }
+            }
+            prefs.edit().putBoolean("historyTotalsV3", true).apply()
+            persist()
+        }
         restoreMarketCache(prefs)
         seedShowcaseIfNeeded(prefs)
         buildShell()
@@ -159,7 +173,7 @@ class MainActivity : Activity() {
             setPadding(dp(12), dp(8), dp(10), dp(8))
             background = rounded(panel, 0)
         }
-        val demo = label(if (isShowcaseAccount) "◈  REAL" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
+        val demo = label(if (isShowcaseAccount) "◈  PRACTICE" else "◆  DEMO", 12f, if (isShowcaseAccount) Color.rgb(255, 190, 75) else Color.rgb(255, 174, 58), true)
         demo.setPadding(dp(9), dp(9), dp(9), dp(9))
         demo.background = rounded(panel2, 9)
         demo.setOnClickListener { showAccountMenu() }
@@ -543,7 +557,7 @@ class MainActivity : Activity() {
         c.addView(space(8))
         c.addView(panelBox().apply {
             addView(label("◉   " + profileName, 17f, white, true))
-            addView(label("Real account view  ·  ID: QX-SAMPLE-50106", 11f, muted))
+            addView(label("Practice account view  ·  ID: QT-SAMPLE-40106", 11f, muted))
             addView(label("SAMPLE PROFILE  ·  NOT VERIFIED", 10f, Color.rgb(255, 190, 75), true))
         })
         c.addView(space(12))
@@ -810,7 +824,7 @@ class MainActivity : Activity() {
 
     private fun showAccountMenu() {
         val options = arrayOf(
-            (if (isShowcaseAccount) "✓  REAL · " else "   REAL · ") + "₹" + fmt.format(showcaseBalance),
+            (if (isShowcaseAccount) "✓  PRACTICE · " else "   PRACTICE · ") + "₹" + fmt.format(showcaseBalance),
             (if (!isShowcaseAccount) "✓  DEMO · " else "   DEMO · ") + "$" + fmt.format(demoBalance)
         )
         AlertDialog.Builder(this).setTitle("Switch account")
@@ -982,7 +996,7 @@ class MainActivity : Activity() {
                 val now = System.currentTimeMillis()
                 completed.add(0, TradeRecord(if (won) "UP" else "DOWN", selectedPair, amountValue, 0.0, 0.0, signedResult, timestamp, false, selectedDuration))
                 showcaseBalance = max(0.0, showcaseBalance + signedResult)
-                transactions.add(0, ShowcaseTransaction("SAMPLE-TRD-" + now.toString().takeLast(7), "Practice result", selectedPair + " · " + if (won) "Won" else "Lost" + " · " + selectedDuration, signedResult, timestamp))
+                transactions.add(0, ShowcaseTransaction("SAMPLE-TRD-" + now.toString().takeLast(7), "Practice result", selectedPair + " · " + (if (won) "Won" else "Lost") + " · " + selectedDuration, signedResult, timestamp))
                 persist()
                 updateBalance()
                 dialog.dismiss()
