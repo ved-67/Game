@@ -909,6 +909,8 @@ class MainActivity : Activity() {
             })
         }
         c.addView(space(12))
+        c.addView(menuRow("Withdrawal", "›") { })
+        c.addView(menuRow("Transactions", "›") { page = "PAYMENTS"; renderPage() })
         c.addView(menuRow("For You", "›") { page = "FOR_YOU"; renderPage() })
         return scrollPage(c)
     }
@@ -925,6 +927,23 @@ class MainActivity : Activity() {
         c.addView(label("₹" + fmt.format(showcaseBalance), 25f, white, true))
         c.addView(menuRow("Edit account balance", "✎") { editShowcaseBalance() })
         c.addView(menuRow("Add win / loss", "＋") { addShowcaseTrade() })
+        c.addView(menuRow("Add transaction", "＋") { editTransaction() })
+        c.addView(space(10))
+        c.addView(label("EDIT TRANSACTIONS", 11f, muted, true))
+        if (transactions.isEmpty()) c.addView(label("No transactions yet", 11f, muted))
+        transactions.forEachIndexed { index, tx ->
+            val row = panelBox(9)
+            val line = horizontal().apply { gravity = Gravity.CENTER_VERTICAL }
+            line.addView(label(tx.type + "\\n" + tx.detail, 10f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            line.addView(label("₹" + fmt.format(kotlin.math.abs(tx.amount)), 10f, if (tx.amount >= 0) green else red, true))
+            line.addView(label("Edit", 10f, blue, true).apply {
+                setPadding(dp(9), dp(8), dp(4), dp(8))
+                setOnClickListener { editTransaction(index) }
+            })
+            row.addView(line)
+            row.addView(label(SimpleDateFormat("dd/MM/yyyy, HH:mm:ss", Locale.US).format(Date(tx.time)) + " · SIMULATED", 9f, muted))
+            c.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
         c.addView(space(10))
         c.addView(label("EDIT TRADE HISTORY", 11f, muted, true))
         if (completed.isEmpty()) c.addView(label("No entries yet", 11f, muted))
@@ -948,6 +967,51 @@ class MainActivity : Activity() {
         c.addView(space(8))
         c.addView(label("Saved locally · sample practice records", 10f, muted))
         return scrollPage(c)
+    }
+
+    private fun editTransaction(editIndex: Int? = null) {
+        val existing = editIndex?.let { transactions.getOrNull(it) }
+        val form = vertical().apply { setPadding(dp(18), dp(8), dp(18), 0) }
+        fun field(hintText: String, initial: String, numeric: Boolean = false) = EditText(this).apply {
+            hint = hintText
+            setHintTextColor(muted)
+            setTextColor(white)
+            textSize = 14f
+            setSingleLine(true)
+            if (numeric) inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(initial)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = rounded(panel, 8)
+        }
+        val type = field("Transaction type", existing?.type ?: "Transaction")
+        val detail = field("Description", existing?.detail ?: "Practice entry")
+        val amount = field("Amount (₹; use minus for debit)", existing?.amount?.toString() ?: "1000", true)
+        val whenField = field("Date and time (dd/MM/yyyy HH:mm)", SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).format(Date(existing?.time ?: System.currentTimeMillis())))
+        listOf("Type", "Description", "Amount", "Date and time").forEachIndexed { i, title ->
+            form.addView(label(title, 10f, muted))
+            form.addView(listOf(type, detail, amount, whenField)[i], LinearLayout.LayoutParams(-1, dp(44)))
+            form.addView(space(5))
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(if (existing == null) "Add transaction" else "Edit transaction")
+            .setView(form).setNegativeButton("Cancel", null).setPositiveButton(if (existing == null) "Add" else "Save", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = amount.text.toString().replace(",", "").toDoubleOrNull()
+                val parser = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).apply { isLenient = false }
+                val timestamp = try { parser.parse(whenField.text.toString())?.time } catch (_: Exception) { null }
+                if (type.text.toString().isBlank() || detail.text.toString().isBlank() || value == null || timestamp == null) {
+                    Toast.makeText(this, "Check the transaction details, amount and date", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val id = existing?.id ?: "SAMPLE-TXN-" + System.currentTimeMillis().toString().takeLast(7)
+                val updated = ShowcaseTransaction(id, type.text.toString().trim(), detail.text.toString().trim(), value, timestamp)
+                if (editIndex == null) transactions.add(0, updated) else transactions[editIndex] = updated
+                persist()
+                dialog.dismiss()
+                renderPage()
+            }
+        }
+        dialog.show()
     }
 
     private fun editShowcaseBalance() {
