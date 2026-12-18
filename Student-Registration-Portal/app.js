@@ -65,7 +65,7 @@ form.addEventListener("submit",event=>{
  const pSubjects=document.getElementById("p-subjects");pSubjects.replaceChildren();
  chosen.forEach(s=>{const item=document.createElement("div");item.className="print-subject";const strong=document.createElement("strong");strong.textContent=s.code;const span=document.createElement("span");span.textContent=s.name;item.append(strong,span);pSubjects.append(item);});
  addPrintItems("p-centre",[["Preferred district",value("centreDistrict")],["Preferred centre",value("centreName")]]);
- addPrintItems("p-payment",[["Amount declared paid","₹ "+value("feeAmount")],["Payment date",prettyDate(value("paymentDate"))],["UPI reference ID",value("paymentReference")],["Status","Student-confirmed · verification pending"]]);
+ addPrintItems("p-payment",[["Fee amount","₹1,600"],["Payment confirmation","Student-confirmed · not bank-verified"]]);
  document.getElementById("p-generated").textContent="Generated "+new Date().toLocaleString("en-IN");
  document.getElementById("formPanel").classList.add("hidden");
  document.getElementById("resultPanel").classList.remove("hidden");
