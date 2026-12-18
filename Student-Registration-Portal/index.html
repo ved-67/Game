@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102a43"><title>Student Registration Portal</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="site-header"><div class="brand-mark">SR</div><div><h1>Student Registration Portal</h1><p>Registration form &amp; fee submission</p></div></header>
+<main class="shell">
+<section class="panel" id="formPanel">
+<div class="section-heading"><div><p class="eyebrow">STUDENT DETAILS</p><h2>Registration form</h2></div><span class="step">STEP 1 OF 2</span></div>
+<form id="registrationForm">
+<label for="studentName">Full name</label><input id="studentName" type="text" autocomplete="name" placeholder="Enter student's full name" maxlength="100" required>
+<label for="address">Full address</label><textarea id="address" rows="3" maxlength="300" placeholder="House / street, area, city, state, PIN code" required></textarea>
+<label for="rollNumber">Roll number</label><input id="rollNumber" type="text" placeholder="Enter roll number" maxlength="30" required>
+<div class="payment-card"><div class="payment-heading"><div><p class="eyebrow">PAYMENT</p><h3>Scan this QR code</h3></div><span class="upi-pill">UPI</span></div>
+<img class="qr-image" src="assets/upi-qr.svg" alt="Navi UPI payment QR code"><p class="payee">VEDANT SAHU</p><p class="upi-id">UPI ID: 9343010372-1@naviaxis</p>
+<p class="hint">Pay using any UPI app. Keep your payment confirmation for your records.</p></div>
+<label class="confirm-check"><input id="paymentConfirmed" type="checkbox" required><span>I have completed the payment and want to confirm this registration.</span></label>
+<p class="notice">Confirmation is the student's declaration only; payment is not automatically verified.</p>
+<button class="primary-button" type="submit">Confirm registration</button>
+</form></section>
+<section class="panel result-panel hidden" id="resultPanel" aria-live="polite"><div class="success-icon">✓</div><p class="eyebrow">FORM GENERATED</p><h2>Registration details confirmed</h2><p class="result-copy">Your printable registration sheet is ready. Check the details before printing.</p><div class="button-row"><button class="primary-button" id="printButton" type="button">Print A4 form</button><button class="secondary-button" id="editButton" type="button">Edit details</button></div></section>
+</main>
+<section id="printSheet" class="print-sheet" aria-label="Printable registration form">
+<div class="print-top"><div class="print-logo">SR</div><div class="print-heading"><h1>STUDENT REGISTRATION FORM</h1><p>Registration &amp; fee submission copy</p></div><div class="application-box"><small>APPLICATION ID</small><strong id="printApplicationId">—</strong></div></div>
+<div class="print-rule"></div><h2 class="print-section-title">STUDENT INFORMATION</h2>
+<table class="details-table"><tr><th>Student name</th><td id="printName"></td></tr><tr><th>Address</th><td id="printAddress"></td></tr><tr><th>Roll number</th><td id="printRoll"></td></tr><tr><th>Registration date</th><td id="printDate"></td></tr></table>
+<div class="print-payment"><div class="print-payment-copy"><h2 class="print-section-title">PAYMENT DETAILS</h2><p><strong>Payee:</strong> VEDANT SAHU</p><p><strong>UPI ID:</strong> 9343010372-1@naviaxis</p><p><strong>Payment status:</strong> Student-confirmed; verification pending</p><p class="small-print">Attach or present valid payment proof if requested. This form is not a bank payment receipt.</p></div><img src="assets/upi-qr.svg" alt="UPI QR code" class="print-qr"></div>
+<div class="declaration"><strong>DECLARATION</strong><p>I confirm that the information provided above is correct and that I have completed the fee payment.</p></div>
+<div class="signature-row"><div><span></span><small>Student signature</small></div><div><span></span><small>Office verification / stamp</small></div></div>
+<footer class="print-footer"><span>Generated using Student Registration Portal</span><span>Keep this sheet for submission</span></footer>
+</section><script src="app.js"></script></body></html>
