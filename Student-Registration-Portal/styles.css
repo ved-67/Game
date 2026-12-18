@@ -1,0 +1,27 @@
+*{box-sizing:border-box}:root{color-scheme:light;--navy:#102a43;--blue:#1769aa;--muted:#64748b;--line:#dbe3ec}
+body{margin:0;background:#f3f6fa;color:#172b4d;font-family:Arial,Helvetica,sans-serif}
+.site-header{display:flex;align-items:center;gap:14px;padding:22px max(20px,calc((100% - 980px)/2));background:var(--navy);color:#fff}
+.brand-mark,.print-logo{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:#20c997;color:#062b2b;font-weight:800}
+.site-header h1{margin:0 0 4px;font-size:20px}.site-header p{margin:0;color:#cbd5e1;font-size:13px}
+.shell{width:min(100% - 32px,680px);margin:32px auto 60px}.panel{background:#fff;border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 10px 30px #102a430f}
+.section-heading,.payment-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{margin:0 0 7px;color:var(--blue);font-size:10px;font-weight:800;letter-spacing:1.4px}
+h2{margin:0 0 22px;font-size:25px;color:var(--navy)}.step,.upi-pill{color:#1769aa;background:#eaf4fc;border-radius:99px;padding:7px 10px;font-size:10px;font-weight:800}
+form label:not(.confirm-check){display:block;margin:18px 0 7px;font-size:13px;font-weight:700}
+input[type=text],textarea{width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:13px 14px;font:inherit;font-size:14px;color:#172b4d;background:#fff;outline:none}
+input:focus,textarea:focus{border-color:#2585cf;box-shadow:0 0 0 3px #2585cf1f}textarea{resize:vertical;min-height:82px}
+.payment-card{margin-top:24px;padding:20px;border:1px solid var(--line);border-radius:14px;background:#fbfdff;text-align:center}.payment-heading{text-align:left}.payment-heading h3{margin:0;font-size:18px}
+.qr-image{display:block;width:min(100%,310px);height:auto;margin:15px auto 8px}.payee{margin:8px 0 3px;font-weight:800;color:#111827}.upi-id{margin:0;font-size:13px;color:#475569}
+.hint,.notice{color:var(--muted);font-size:12px;line-height:1.5}.confirm-check{display:flex;align-items:flex-start;gap:10px;margin:20px 0 4px;font-size:13px;line-height:1.45}.confirm-check input{margin-top:2px;accent-color:var(--blue)}.notice{margin:7px 0 18px}
+button{border:0;border-radius:10px;padding:14px 18px;font-size:14px;font-weight:700;cursor:pointer}.primary-button{width:100%;background:var(--blue);color:#fff}.primary-button:hover{background:#10588f}
+.secondary-button{background:#eaf0f6;color:var(--navy)}.result-panel{text-align:center}.hidden{display:none}.success-icon{width:48px;height:48px;margin:0 auto 14px;display:grid;place-items:center;border-radius:50%;background:#dcfce7;color:#15803d;font-size:26px;font-weight:800}
+.result-panel h2{margin-bottom:8px}.result-copy{color:var(--muted);font-size:14px;line-height:1.5}.button-row{display:flex;gap:10px;margin-top:22px}.button-row .primary-button{flex:1}.button-row .secondary-button{flex:0 0 auto}.print-sheet{display:none}
+@page{size:A4;margin:12mm}
+@media print{body{background:#fff;color:#111}body *{visibility:hidden!important}#printSheet,#printSheet *{visibility:visible!important}#printSheet{display:block!important;position:absolute;left:0;top:0;width:100%;height:273mm;padding:0;color:#111;font-family:Arial,Helvetica,sans-serif}
+.print-top{display:flex;align-items:center;gap:12px}.print-logo{width:42px;height:42px;flex:0 0 42px;print-color-adjust:exact}.print-heading{flex:1}.print-heading h1{margin:0 0 4px;font-size:19px;letter-spacing:.4px}.print-heading p{margin:0;color:#555;font-size:10px}
+.application-box{text-align:right;border:1px solid #aaa;padding:7px}.application-box small{display:block;font-size:8px;color:#555;margin-bottom:4px}.application-box strong{font-size:11px}
+.print-rule{border-top:2px solid #172b4d;margin:15px 0 17px}.print-section-title{font-size:11px;letter-spacing:1px;margin:0 0 9px}
+.details-table{width:100%;border-collapse:collapse;font-size:11px}.details-table th,.details-table td{border:1px solid #c8c8c8;padding:10px;text-align:left;vertical-align:top}.details-table th{width:28%;background:#f1f4f7!important;print-color-adjust:exact}.details-table td{white-space:pre-wrap;overflow-wrap:anywhere}
+.print-payment{display:flex;align-items:center;justify-content:space-between;gap:18px;border:1px solid #c8c8c8;margin-top:18px;padding:13px}.print-payment-copy{flex:1}.print-payment-copy p{margin:6px 0;font-size:10px}.print-qr{width:42mm;height:auto;object-fit:contain}.small-print{color:#555;font-size:9px!important;line-height:1.4}
+.declaration{border:1px solid #c8c8c8;padding:12px;margin-top:16px;font-size:10px}.declaration p{margin:6px 0 0;line-height:1.4}.signature-row{display:flex;justify-content:space-between;gap:40px;margin:38px 10px 0}.signature-row div{width:42%;text-align:center}.signature-row span{display:block;border-top:1px solid #555;margin-bottom:6px}.signature-row small{font-size:9px}
+.print-footer{position:absolute;bottom:0;left:0;right:0;border-top:1px solid #ccc;padding-top:7px;display:flex;justify-content:space-between;color:#666;font-size:8px}}
+@media(max-width:520px){.panel{padding:20px}.section-heading{align-items:flex-start}.step{font-size:9px}.button-row{flex-direction:column}.button-row .secondary-button{width:100%}}
