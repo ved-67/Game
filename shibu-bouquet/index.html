@@ -368,7 +368,7 @@ function createParticleCloud(){
   for(let mi=0;mi<meshData.length;mi++){
     const data=meshData[mi];
     const {mesh,saved,triangles,area}=data;
-    const count=mi===meshData.length-1?PARTICLE_COUNT-cursor:Math.max(1,Math.round(PARTICLE_COUNT*area/totalArea));
+    const count=mi===meshData.length-1?PARTICLE_COUNT-cursor:Math.max(1,Math.floor(PARTICLE_COUNT*area/totalArea));
     const baseCenter=new V3(0,4.45,0);
     for(let p=0;p<count&&cursor<PARTICLE_COUNT;p++,cursor++){
       const r=Math.random()*area;
@@ -476,7 +476,14 @@ const sourceLines=[
 '    grow_stems_and_each_leaf()',
 '    arrange_blooms(count=30)',
 '    fill_open_spaces_with_buds()',
-'    pull_particles_into_each_surface()',
+'    particle_count = 118000  # mobile-safe GPU budget',
+'    origins = uniform_sphere_shell(radius=(7.5, 15.0))',
+'    for atom in particles:',
+'        target = sample_mesh_surface_area_weighted()',
+'        atom.color = interpolate_surface_colour()',
+'        atom.path = 3d_spiral_from_random_direction()',
+'        atom.converge(target, easing="smoothstep")',
+'        atom.remain_as_a_visible_surface_point()',
 '    camera = dolly_in_then_reveal_full_bouquet()'
 ];
 const linesEl=document.getElementById('codeLines');
