@@ -84,7 +84,7 @@ const palePink=new THREE.Color('#f6d6dd');
 const petalGeoCache={};
 
 function material(color,roughness){
-  return new THREE.MeshPhysicalMaterial({color:color,roughness:roughness===undefined?.42:roughness,metalness:0,clearcoat:.28,clearcoatRoughness:.34,side:THREE.DoubleSide});
+  return new THREE.MeshPhysicalMaterial({color:color,roughness:roughness===undefined?0.42:roughness,metalness:0,clearcoat:.28,clearcoatRoughness:.34,side:THREE.DoubleSide});
 }
 function register(mesh,start,duration,color,scatter){
   const basePos=mesh.position.clone();
@@ -182,7 +182,7 @@ function makeLily(pos,normal,start,scale){
 }
 function makeRose(pos,normal,start,scale,baseColor){
   const root=new THREE.Group();root.position.copy(pos);root.quaternion.setFromUnitVectors(axisZ,normal.clone().normalize());bouquet.add(root);
-  const layers=[5,7,9,11];
+  const layers=[5,7,9];
   const geo1=makePetalGeometry(.65,.22,false),geo2=makePetalGeometry(.53,.19,false);
   let n=0;
   for(let layer=0;layer<layers.length;layer++){
@@ -297,11 +297,11 @@ for(let i=0;i<18;i++){
 }
 
 /* Blue butterfly is itself assembled from individual wings, body and antennae. */
-const butterfly=new THREE.Group();scene.add(butterfly);
+const butterfly=new THREE.Group();scene.add(butterfly);butterfly.position.set(0,5.65,1.9);
 const blue=material('#1689ef',.28),blueLight=material('#66d6ff',.22),dark=material('#171c31',.45);
 const wingGeo=makePetalGeometry(.58,.30,false);
-addMesh(butterfly,wingGeo,blue,new V3(-.13,.02,0),{x:0,y:0,z:-1.04},new V3(.62,.68,.5),.25,.75,'#249cff',1.8);
-addMesh(butterfly,wingGeo,blueLight,new V3(.13,.02,.01),{x:0,y:0,z:1.04},new V3(.62,.68,.5),.32,.75,'#58cfff',1.8);
+const wingA=addMesh(butterfly,wingGeo,blue,new V3(-.13,.02,0),{x:0,y:0,z:-1.04},new V3(.62,.68,.5),.25,.75,'#249cff',1.8);wingA.name='butterfly-wing';
+const wingB=addMesh(butterfly,wingGeo,blueLight,new V3(.13,.02,.01),{x:0,y:0,z:1.04},new V3(.62,.68,.5),.32,.75,'#58cfff',1.8);wingB.name='butterfly-wing';
 addMesh(butterfly,new THREE.CapsuleGeometry(.025,.22,4,8),dark,new V3(0,.02,.07),{x:0,y:0,z:0},null,.38,.45,'#202238',.7);
 for(let i=0;i<2;i++){
   const d=i===0?-1:1;
@@ -340,7 +340,7 @@ function createParticleCloud(){
     transparent:true,depthWrite:false,vertexColors:false,
     uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.7)}},
     vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; uniform float uTime; uniform float uPixelRatio; varying vec3 vColor; varying float vAlpha; void main(){float p=clamp((uTime-aStart)/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 pos=mix(position,aTarget,e);vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;gl_PointSize=(1.6+2.2*(1.0-p))*uPixelRatio*(12.0/max(4.0,-mv.z));vColor=aColor;vAlpha=(1.0-p)*0.92;}',
-    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 q=gl_PointCoord-vec2(.5);float d=length(q);float a=smoothstep(.5,.08,d)*vAlpha;if(a<.015)discard;gl_FragColor=vec4(vColor,a);}'
+    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 q=gl_PointCoord-vec2(.5);float d=length(q);float a=(1.0-smoothstep(.08,.5,d))*vAlpha;if(a<.015)discard;gl_FragColor=vec4(vColor,a);}'
   });
   const cloud=new THREE.Points(g,shader);cloud.frustumCulled=false;scene.add(cloud);
   return shader;
@@ -360,40 +360,47 @@ scene.add(dust);
 
 /* A real code-like build trace scrolls as each object is assembled. */
 const sourceLines=[
-'# procedural bouquet / one component at a time',
-'def make_lily(center, direction, scale):',
-'    petals = []',
+'# numpy-based procedural flower and paper geometry',
+'golden_angle = pi * (3 - sqrt(5))',
+'',
+'def petal_surface(t, u, length, max_width):',
+'    width = max_width * sin(pi * t) ** 0.72',
+'    x = u * width * (0.22 + 0.78 * t)',
+'    y = length * t',
+'    z = cup(t, u, depth=0.10)',
+'    return Vector3(x, y, z)',
+'',
+'def make_lily(center, direction):',
 '    for index in range(6):',
 '        angle = index * (2 * pi / 6)',
-'        mesh = curved_petal(length=1.03, width=0.34)',
-'        mesh.cup(amount=0.10).shade(pink_to_ivory)',
-'        emit_surface_points(mesh, count=12)',
-'        converge_particles(mesh, easing="smoothstep")',
-'        petals.append(mesh.rotate(direction, angle))',
-'    add_stamens(center, filaments=6, pollen="gold")',
-'    return Flower(center, petals)',
+'        petal = curved_mesh(petal_surface, angle)',
+'        add_surface_points(petal, count=12)',
+'        converge_to_vertices(petal, ease="smoothstep")',
+'    build_stamens(center, count=6, pollen="gold")',
 '',
 'def make_rose(center, palette):',
-'    for layer, count in enumerate((5, 7, 9, 11)):',
+'    for layer, count in enumerate((5, 7, 9)):',
 '        radius = rose_layer_radius(layer)',
-'        for petal in range(count):',
-'            add_rolled_petal(center, radius, petal)',
-'            animate_piece(delay=layer * 0.12 + petal * 0.027)',
+'        for index in range(count):',
+'            roll_petal(center, radius, index, layer)',
+'            animate_piece(delay=layer*.12 + index*.027)',
 '',
-'def place_blooms(points):',
-'    for point in spherical_distribution(points):',
-'        bloom = choose(["lily", "rose"], weighted=True)',
-'        bloom.orient(outward_normal(point))',
-'        bloom.attach_to(stem_at(point))',
+'def arrange_blooms(count):',
+'    points = fibonacci_sphere(count, golden_angle)',
+'    for point in points:',
+'        bloom = choose_flower(["lily", "rose"])',
+'        bloom.face(outward_normal(point))',
+'        attach_to_growing_stem(bloom, point)',
 '',
-'def assemble_bouquet():',
-'    unfold_paper_panels(from_point=True)',
-'    fold_edges_and_tie_satin_bow()',
-'    grow_stems_and_individual_leaves()',
-'    place_blooms(golden_angle_positions(30))',
-'    fill_gaps_with_buds_and_greenery()',
-'    release_blue_butterfly()',
-'    render_particle_convergence(camera="macro_pullback")'
+'def build_bouquet():',
+'    unfold_paper_from_tip_to_rim()',
+'    fold_six_paper_panels()',
+'    tie_satin_loops_and_cut_tails()',
+'    grow_stems_and_each_leaf()',
+'    arrange_blooms(count=30)',
+'    fill_open_spaces_with_buds()',
+'    pull_particles_into_each_surface()',
+'    camera = dolly_in_then_reveal_full_bouquet()'
 ];
 const linesEl=document.getElementById('codeLines');
 linesEl.innerHTML=sourceLines.map((line,i)=>{
