@@ -13,13 +13,15 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 43%,transparent 36%,#0005 82%,#000 115%)}
 #brand{position:fixed;top:max(13px,env(safe-area-inset-top));left:15px;z-index:3;font:9px/1.4 system-ui;letter-spacing:.23em;color:#e4cbd4;text-transform:uppercase;text-shadow:0 1px 8px #000}
 #brand b{display:block;font:italic 17px Georgia;color:#f3dce4;letter-spacing:.02em;text-transform:none}
+#dragHint{position:fixed;z-index:4;left:0;right:0;bottom:calc(15vh + 12px);text-align:center;color:#ead7df;font:9px system-ui;letter-spacing:.14em;text-shadow:0 1px 8px #000;pointer-events:none}
+#resetView{position:fixed;z-index:5;left:12px;bottom:calc(15vh + 9px);border:1px solid #b98a9a88;border-radius:30px;padding:8px 12px;background:#120d11c9;color:#f7dce6;font:9px system-ui;letter-spacing:.1em}
 #noteBtn{position:fixed;z-index:5;right:14px;top:max(12px,env(safe-area-inset-top));border:1px solid #b98a9a88;background:#120d11b5;color:#f7dce6;border-radius:40px;padding:7px 12px;font:10px system-ui;letter-spacing:.1em;backdrop-filter:blur(8px)}
-#codePanel{position:fixed;z-index:3;left:0;right:0;bottom:0;height:23.5vh;min-height:140px;max-height:245px;padding:8px 10px 12px;background:linear-gradient(180deg,#030304b8,#030304f5 18%);overflow:hidden;border-top:1px solid #6f53604d}
+#codePanel{position:fixed;z-index:3;left:0;right:0;bottom:0;height:15vh;min-height:112px;max-height:170px;padding:8px 10px 12px;background:linear-gradient(180deg,#030304b8,#030304f5 18%);overflow:hidden;border-top:1px solid #6f53604d}
 #codeHead{font:8px system-ui;letter-spacing:.18em;color:#ad8b9a;margin:0 0 5px 2px;text-transform:uppercase}
 #codeViewport{height:calc(100% - 18px);overflow:hidden;mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent)}
 #codeLines{font:clamp(7px,1.8vw,10px)/1.56 ui-monospace,SFMono-Regular,Consolas,monospace;color:#c5bbc1;white-space:pre;will-change:transform}
 .line{height:1.56em}.ln{display:inline-block;width:31px;text-align:right;color:#655761;margin-right:12px}.kw{color:#dca7cf}.fn{color:#9cc8d6}.num{color:#e3bf8f}.str{color:#b2c99e}.cm{color:#756c74}.op{color:#e8a1bd}
-#replay{position:fixed;z-index:4;right:13px;bottom:calc(23.5vh + 12px);opacity:0;pointer-events:none;transition:.4s;border:1px solid #eac8d6aa;background:#22131d;color:#f8eaf0;border-radius:30px;padding:9px 14px;font:10px system-ui;letter-spacing:.1em}
+#replay{position:fixed;z-index:4;right:13px;bottom:calc(15vh + 12px);opacity:0;pointer-events:none;transition:.4s;border:1px solid #eac8d6aa;background:#22131d;color:#f8eaf0;border-radius:30px;padding:9px 14px;font:10px system-ui;letter-spacing:.1em}
 #replay.show{opacity:1;pointer-events:auto}
 #letter{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#050304d9;backdrop-filter:blur(12px);opacity:0;visibility:hidden;transition:.4s}
 #letter.show{opacity:1;visibility:visible}
@@ -30,7 +32,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 .paper button{margin-top:17px;padding:9px 19px;border-radius:30px;border:1px solid #c993a7;background:transparent;color:#fff}
 #loading{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#030304;color:#f0c9d8;font:10px system-ui;letter-spacing:.2em;transition:opacity .7s}
 #loading.off{opacity:0;pointer-events:none}
-@media(min-width:700px){#codePanel{height:22vh;max-height:230px;padding-left:max(18px,calc((100vw - 620px)/2))}#codeLines{font-size:10px}}
+@media(min-width:700px){#codePanel{height:15vh;max-height:170px;padding-left:max(18px,calc((100vw - 620px)/2))}#codeLines{font-size:10px}}
 </style>
 </head>
 <body>
@@ -38,6 +40,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 <div id="scene"></div><div id="vignette"></div>
 <div id="brand">A tiny universe<b>for Shibu ♡</b></div>
 <button id="noteBtn">A LITTLE NOTE ♡</button>
+<button id="resetView">RESET VIEW ↺</button>
+<div id="dragHint">DRAG TO ROTATE 360° · DRAG UP/DOWN TO TILT</div>
 <div id="replay">REPLAY THE ASSEMBLY ↻</div>
 <section id="codePanel">
 <div id="codeHead">bouquet.py &nbsp; / &nbsp; procedural flower assembly</div>
@@ -52,11 +56,11 @@ const host=document.getElementById('scene');
 const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x030304);
 const camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,90);
-camera.position.set(0,4.1,15.5);
-camera.lookAt(0,3.6,0);
+camera.position.set(0,3.65,19.0);
+camera.lookAt(0,3.35,0);
 
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -110,7 +114,7 @@ function makePetalGeometry(length,width,lily){
   const key=(length.toFixed(2)+'_'+width.toFixed(2)+'_'+(lily?'l':'r'));
   if(petalGeoCache[key])return petalGeoCache[key];
   const g=new THREE.BufferGeometry(),verts=[],cols=[],indices=[];
-  const N=22,M=14;
+  const N=36,M=24;
   for(let i=0;i<=N;i++){
     const t=i/N;
     const taper=Math.pow(Math.sin(Math.PI*t),.72);
@@ -182,22 +186,27 @@ function makeLily(pos,normal,start,scale){
 }
 function makeRose(pos,normal,start,scale,baseColor){
   const root=new THREE.Group();root.position.copy(pos);root.quaternion.setFromUnitVectors(axisZ,normal.clone().normalize());bouquet.add(root);
-  const layers=[5,7,9];
-  const geo1=makePetalGeometry(.65,.22,false),geo2=makePetalGeometry(.53,.19,false);
-  let n=0;
+  // Five overlapping petal rings create a fuller, deeper rose head.
+  const layers=[5,8,11,14,16];
+  const geoOuter=makePetalGeometry(.68,.235,false),geoInner=makePetalGeometry(.52,.19,false);
   for(let layer=0;layer<layers.length;layer++){
-    const count=layers[layer],radius=[.015,.12,.205,.28][layer];
+    const count=layers[layer],radius=[.012,.105,.19,.275,.34][layer];
     for(let i=0;i<count;i++){
-      const a=(i/count)*Math.PI*2+layer*.29;
-      const geom=layer<2?geo1:geo2;
-      const color=new THREE.Color(baseColor).offsetHSL((i%3-1)*.012,0,(layer-1.5)*.025);
-      const mat=material(color,.31);
-      const z=layer*.038;
-      addMesh(root,geom,mat,new V3(-Math.sin(a)*radius*scale,Math.cos(a)*radius*scale,z),{x:0,y:0,z:a},new V3(scale,scale,scale),start+layer*.12+i*.027,.46,color,1.0);
-      n++;
+      const a=(i/count)*Math.PI*2+layer*.31;
+      const geom=layer<2?geoOuter:geoInner;
+      const color=new THREE.Color(baseColor).offsetHSL((i%5-2)*.009,0,(layer-2)*.018);
+      const petalMaterial=material(color,.29);
+      petalMaterial.vertexColors=true;
+      const z=layer*.032;
+      addMesh(root,geom,petalMaterial,new V3(-Math.sin(a)*radius*scale,Math.cos(a)*radius*scale,z),{x:0,y:0,z:a},new V3(scale,scale,scale),start+layer*.11+i*.018,.52,color,1.0);
     }
   }
-  addMesh(root,new THREE.SphereGeometry(.075,14,10),material('#8b4555',.42),new V3(0,0,.09),null,new V3(1,1,1),start+1.0,.3,'#9e5968',.5);
+  addMesh(root,new THREE.SphereGeometry(.072,18,14),material('#874052',.34),new V3(0,0,.12),null,new V3(1,1,1),start+.86,.34,'#9e5968',.5);
+  for(let k=0;k<5;k++){
+    const angle=k*Math.PI*2/5;
+    const dot=new V3(Math.cos(angle)*.055,Math.sin(angle)*.055,.17);
+    addMesh(root,new THREE.SphereGeometry(.014,8,8),material('#e3bd7a',.35),dot,null,new V3(1,1,1),start+.94,.25,'#e3bd7a',.35);
+  }
 }
 function makeBud(pos,start,size){
   const bud=addMesh(bouquet,new THREE.SphereGeometry(.11,12,10),material('#d7b9a2',.48),pos,null,new V3(size,size*1.4,size),start,.5,'#e4c9b5',1.1);
@@ -297,7 +306,7 @@ for(let i=0;i<18;i++){
 }
 
 /* Blue butterfly is itself assembled from individual wings, body and antennae. */
-const butterfly=new THREE.Group();scene.add(butterfly);butterfly.position.set(0,5.65,1.9);
+const butterfly=new THREE.Group();bouquet.add(butterfly);butterfly.position.set(0,5.65,1.9);
 const blue=material('#1689ef',.28),blueLight=material('#66d6ff',.22),dark=material('#171c31',.45);
 const wingGeo=makePetalGeometry(.58,.30,false);
 const wingA=addMesh(butterfly,wingGeo,blue,new V3(-.13,.02,0),{x:0,y:0,z:-1.04},new V3(.62,.68,.5),.25,.75,'#249cff',1.8);wingA.name='butterfly-wing';
@@ -311,43 +320,47 @@ const butterflyGlow=new THREE.PointLight(0x278eff,2.5,3);butterfly.add(butterfly
 
 /* Build a point cloud sampled from each actual mesh surface, then pull every point into place. */
 function createParticleCloud(){
-  bouquet.updateMatrixWorld(true);
+  scene.updateMatrixWorld(true);
+  const bouquetInverse=new THREE.Matrix4().copy(bouquet.matrixWorld).invert();
   const meshData=[];
   let totalArea=0;
-  // Meshes are hidden construction templates. The final visible object is made only from atoms.
+
+  // Source meshes are construction templates only. Every visible surface point
+  // is stored in bouquet-local space so it rotates with the bouquet.
   for(const mesh of pieces){
     const saved=mesh.userData.build;
     mesh.position.copy(saved.basePos);
     mesh.scale.copy(saved.baseScale);
     mesh.updateMatrix();
-    bouquet.updateMatrixWorld(true);
-    mesh.updateMatrixWorld(true);
+    mesh.updateWorldMatrix(true,false);
+    const localMatrix=new THREE.Matrix4().multiplyMatrices(bouquetInverse,mesh.matrixWorld);
     const geo=mesh.geometry,attr=geo.attributes.position;
     if(!attr)continue;
-    const index=geo.index,triCount=index?Math.floor(index.count/3):Math.floor(attr.count/3);
+    const index=geo.index;
+    const triCount=index?Math.floor(index.count/3):Math.floor(attr.count/3);
     const triangles=[];
     let cumulative=0;
     const colorAttr=geo.attributes.color;
     const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
     const usesVertexColor=!!colorAttr&&mats.some(m=>m&&m.vertexColors);
     const baseColor=(mats[0]&&mats[0].color)?mats[0].color.clone():new THREE.Color('#eac4d2');
-    const matrix=mesh.matrixWorld;
     const va=new V3(),vb=new V3(),vc=new V3();
+
     for(let ti=0;ti<triCount;ti++){
       const ia=index?index.getX(ti*3):ti*3;
       const ib=index?index.getX(ti*3+1):ti*3+1;
       const ic=index?index.getX(ti*3+2):ti*3+2;
-      va.fromBufferAttribute(attr,ia).applyMatrix4(matrix);
-      vb.fromBufferAttribute(attr,ib).applyMatrix4(matrix);
-      vc.fromBufferAttribute(attr,ic).applyMatrix4(matrix);
+      va.fromBufferAttribute(attr,ia).applyMatrix4(localMatrix);
+      vb.fromBufferAttribute(attr,ib).applyMatrix4(localMatrix);
+      vc.fromBufferAttribute(attr,ic).applyMatrix4(localMatrix);
       const area=vb.clone().sub(va).cross(vc.clone().sub(va)).length()*.5;
       if(area<1e-8)continue;
       cumulative+=area;
       let ca=baseColor,cb=baseColor,cc=baseColor;
       if(usesVertexColor){
-        ca=new THREE.Color().fromBufferAttribute(colorAttr,ia);
-        cb=new THREE.Color().fromBufferAttribute(colorAttr,ib);
-        cc=new THREE.Color().fromBufferAttribute(colorAttr,ic);
+        ca=new THREE.Color().fromBufferAttribute(colorAttr,ia).multiply(baseColor);
+        cb=new THREE.Color().fromBufferAttribute(colorAttr,ib).multiply(baseColor);
+        cc=new THREE.Color().fromBufferAttribute(colorAttr,ic).multiply(baseColor);
       }
       triangles.push({a:va.clone(),b:vb.clone(),c:vc.clone(),end:cumulative,ca,cb,cc});
     }
@@ -355,9 +368,11 @@ function createParticleCloud(){
     meshData.push({mesh,saved,triangles,area:cumulative,usesVertexColor,baseColor});
     totalArea+=cumulative;
   }
+
+  // 800k particles on phones; one million on wider screens. A single point
+  // draw call and numeric buffers keep the render path compact.
   const isMobile=innerWidth<760;
-  const pixelBudget=Math.min(innerWidth*innerHeight,900000);
-  const PARTICLE_COUNT=isMobile?Math.max(76000,Math.min(118000,Math.floor(pixelBudget*.105))):Math.max(150000,Math.min(230000,Math.floor(pixelBudget*.16)));
+  const PARTICLE_COUNT=isMobile?800000:1000000;
   const starts=new Float32Array(PARTICLE_COUNT*3);
   const targets=new Float32Array(PARTICLE_COUNT*3);
   const times=new Float32Array(PARTICLE_COUNT);
@@ -365,43 +380,57 @@ function createParticleCloud(){
   const colors=new Float32Array(PARTICLE_COUNT*3);
   const seeds=new Float32Array(PARTICLE_COUNT);
   let cursor=0;
+
   for(let mi=0;mi<meshData.length;mi++){
     const data=meshData[mi];
     const {mesh,saved,triangles,area}=data;
-    const count=mi===meshData.length-1?PARTICLE_COUNT-cursor:Math.max(1,Math.floor(PARTICLE_COUNT*area/totalArea));
-    const baseCenter=new V3(0,4.45,0);
+    const count=mi===meshData.length-1
+      ? PARTICLE_COUNT-cursor
+      : Math.max(1,Math.floor(PARTICLE_COUNT*area/totalArea));
+
     for(let p=0;p<count&&cursor<PARTICLE_COUNT;p++,cursor++){
-      const r=Math.random()*area;
+      const pick=Math.random()*area;
       let lo=0,hi=triangles.length-1;
-      while(lo<hi){const mid=(lo+hi)>>1;if(triangles[mid].end<r)lo=mid+1;else hi=mid;}
+      while(lo<hi){
+        const mid=(lo+hi)>>1;
+        if(triangles[mid].end<pick)lo=mid+1;else hi=mid;
+      }
       const tri=triangles[lo];
       const root=Math.sqrt(Math.random()),v=Math.random();
       const wa=1-root,wb=root*(1-v),wc=root*v;
-      const tx=tri.a.x*wa+tri.b.x*wb+tri.c.x*wc;
-      const ty=tri.a.y*wa+tri.b.y*wb+tri.c.y*wc;
-      const tz=tri.a.z*wa+tri.b.z*wb+tri.c.z*wc;
       const ti=cursor*3;
-      targets[ti]=tx;targets[ti+1]=ty;targets[ti+2]=tz;
-      // Start uniformly around a spherical shell, so atoms approach from all 3-D angles.
-      const zDir=Math.random()*2-1,az=Math.random()*Math.PI*2,radial=Math.sqrt(1-zDir*zDir);
-      const direction=new V3(radial*Math.cos(az),zDir,radial*Math.sin(az));
+
+      targets[ti]=tri.a.x*wa+tri.b.x*wb+tri.c.x*wc;
+      targets[ti+1]=tri.a.y*wa+tri.b.y*wb+tri.c.y*wc;
+      targets[ti+2]=tri.a.z*wa+tri.b.z*wb+tri.c.z*wc;
+
+      // Start on a spherical shell: particles arrive from all 3D directions.
+      const zDir=Math.random()*2-1;
+      const az=Math.random()*Math.PI*2;
+      const radial=Math.sqrt(1-zDir*zDir);
       const radius=7.5+Math.random()*7.5;
-      const from=baseCenter.clone().addScaledVector(direction,radius);
-      starts[ti]=from.x;starts[ti+1]=from.y;starts[ti+2]=from.z;
+      starts[ti]=radial*Math.cos(az)*radius;
+      starts[ti+1]=4.45+zDir*radius;
+      starts[ti+2]=radial*Math.sin(az)*radius;
+
       times[cursor]=saved.start+Math.random()*.42;
       durations[cursor]=saved.duration+.45+Math.random()*.8;
-      let color;
-      if(data.usesVertexColor){
-        color=tri.ca.clone().multiplyScalar(wa).add(tri.cb.clone().multiplyScalar(wb)).add(tri.cc.clone().multiplyScalar(wc));
-      }else color=data.baseColor.clone();
-      color.offsetHSL((Math.random()-.5)*.018,(Math.random()-.5)*.035,(Math.random()-.5)*.055);
-      colors[ti]=color.r;colors[ti+1]=color.g;colors[ti+2]=color.b;
+
+      const cr=data.usesVertexColor?tri.ca.r*wa+tri.cb.r*wb+tri.cc.r*wc:data.baseColor.r;
+      const cg=data.usesVertexColor?tri.ca.g*wa+tri.cb.g*wb+tri.cc.g*wc:data.baseColor.g;
+      const cb=data.usesVertexColor?tri.ca.b*wa+tri.cb.b*wb+tri.cc.b*wc:data.baseColor.b;
+      const shade=.94+Math.random()*.12;
+      colors[ti]=Math.min(1,cr*shade);
+      colors[ti+1]=Math.min(1,cg*shade);
+      colors[ti+2]=Math.min(1,cb*shade);
       seeds[cursor]=Math.random()*1000;
     }
+
     mesh.visible=false;
     mesh.position.copy(saved.basePos).add(saved.offset);
     mesh.scale.set(.001,.001,.001);
   }
+
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.BufferAttribute(starts,3));
   geometry.setAttribute('aTarget',new THREE.BufferAttribute(targets,3));
@@ -409,18 +438,25 @@ function createParticleCloud(){
   geometry.setAttribute('aDuration',new THREE.BufferAttribute(durations,1));
   geometry.setAttribute('aColor',new THREE.BufferAttribute(colors,3));
   geometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));
+
   const shader=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.7)},uCenter:{value:new V3(0,4.45,0)}},
-    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; uniform float uTime; uniform float uPixelRatio; uniform vec3 uCenter; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position-uCenter+vec3(0.0001));vec3 tangent=normalize(cross(radial,vec3(0.17,1.0,0.31)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*0.017+p*9.0;vec3 orbit=(tangent*sin(spin)+bitangent*cos(spin))*swirl*(1.05+0.65*sin(aSeed));vec3 flutter=radial*cos(spin*0.63+aSeed)*swirl*0.42;vec3 pos=mix(position,aTarget,e)+orbit+flutter;vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float perspective=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.35+0.9*swirl)*uPixelRatio*perspective,1.0,3.4);vColor=aColor;vAlpha=step(0.0,localTime)*(0.78+0.22*e);}',
-    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(0.5);float d=length(uv);float core=1.0-smoothstep(0.12,0.48,d);float halo=1.0-smoothstep(0.25,0.5,d);float alpha=max(core,halo*0.36)*vAlpha;if(alpha<0.012)discard;gl_FragColor=vec4(vColor,alpha);}'
+    uniforms:{
+      uTime:{value:0},
+      uPixelRatio:{value:Math.min(devicePixelRatio,1.45)},
+      uCenter:{value:new V3(0,4.45,0)}
+    },
+    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; uniform float uTime; uniform float uPixelRatio; uniform vec3 uCenter; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position-uCenter+vec3(0.0001));vec3 tangent=normalize(cross(radial,vec3(0.17,1.0,0.31)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*0.017+p*9.0;vec3 orbit=(tangent*sin(spin)+bitangent*cos(spin))*swirl*(1.05+0.65*sin(aSeed));vec3 flutter=radial*cos(spin*0.63+aSeed)*swirl*0.42;vec3 pos=mix(position,aTarget,e)+orbit+flutter;vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float perspective=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.15+0.75*swirl)*uPixelRatio*perspective,1.0,2.8);vColor=aColor;vAlpha=step(0.0,localTime)*(0.78+0.22*e);}',
+    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(0.5);float d=length(uv);float core=1.0-smoothstep(0.10,0.46,d);float halo=1.0-smoothstep(0.22,0.5,d);float alpha=max(core,halo*0.32)*vAlpha;if(alpha<0.012)discard;gl_FragColor=vec4(vColor,alpha);}'
   });
   const particleCloud=new THREE.Points(geometry,shader);
   particleCloud.frustumCulled=false;
-  scene.add(particleCloud);
+  bouquet.add(particleCloud);
   return shader;
 }
 const particleShader=createParticleCloud();
+
+
 
 
 
@@ -500,11 +536,24 @@ const codeViewport=document.getElementById('codeViewport');
 
 function cameraLerp(a,b,t){return a.clone().lerp(b,THREE.MathUtils.clamp(t,0,1))}
 function smooth(a,b,t){const x=THREE.MathUtils.clamp((t-a)/(b-a),0,1);return x*x*(3-2*x)}
-let startTime=performance.now(),running=true,rotation=0,targetRotation=0,pointerDown=false,lastX=0;
-renderer.domElement.addEventListener('pointerdown',e=>{pointerDown=true;lastX=e.clientX});
-addEventListener('pointerup',()=>pointerDown=false);
-addEventListener('pointercancel',()=>pointerDown=false);
-addEventListener('pointermove',e=>{if(pointerDown){targetRotation+=(e.clientX-lastX)*.006;lastX=e.clientX}});
+let startTime=performance.now(),running=true,rotation=0,targetRotation=0,pitch=0,targetPitch=0,pointerDown=false,lastX=0,lastY=0;
+renderer.domElement.style.touchAction='none';
+renderer.domElement.addEventListener('pointerdown',e=>{
+  pointerDown=true;lastX=e.clientX;lastY=e.clientY;
+  try{renderer.domElement.setPointerCapture(e.pointerId)}catch(_){}
+});
+renderer.domElement.addEventListener('pointerup',()=>pointerDown=false);
+renderer.domElement.addEventListener('pointercancel',()=>pointerDown=false);
+renderer.domElement.addEventListener('pointermove',e=>{
+  if(!pointerDown)return;
+  const dx=e.clientX-lastX,dy=e.clientY-lastY;
+  targetRotation-=dx*.009;
+  targetPitch=THREE.MathUtils.clamp(targetPitch+dy*.004,-.42,.42);
+  lastX=e.clientX;lastY=e.clientY;
+});
+document.getElementById('resetView').addEventListener('click',()=>{
+  targetRotation=rotation=0;targetPitch=pitch=0;
+});
 function animate(now){
   if(!running)return;
   requestAnimationFrame(animate);
@@ -512,25 +561,19 @@ function animate(now){
   // The meshes remain invisible; only the dense particle surface is rendered.
   particleShader.uniforms.uTime.value=t;
   rotation+=(targetRotation-rotation)*.045;
-  bouquet.rotation.y=rotation+Math.sin(t*.22)*.025;
-  bouquet.position.y=Math.sin(t*.6)*.025;
-  const bp=new V3(Math.sin(t*.78)*2.45,5.65+Math.sin(t*1.15)*.55,1.65+Math.cos(t*.7)*.25);
-  // The butterfly is also represented only by its converged particle silhouette.
+  bouquet.rotation.y=rotation;
+  bouquet.position.y=0;
+  pitch+=(targetPitch-pitch)*.08;
+  const focusY=3.25,orbitRadius=19.0;
+  camera.position.set(0,focusY+Math.sin(pitch)*orbitRadius,Math.cos(pitch)*orbitRadius);
+  camera.lookAt(0,focusY,0);
   const d=dustGeo.attributes.position;
   for(let i=0;i<d.count;i++){
     const y=d.getY(i)+Math.sin(t*.5+i)*.0018;
     d.setY(i,y);
   }
   d.needsUpdate=true;
-  let camStart=new V3(0,4.15,15.5),camMid=new V3(.3,4.8,11.2),camClose=new V3(.25,4.55,7.6),camEnd=new V3(0,4.25,15.2);
-  let cp=camStart.clone();
-  if(t<8.6)cp=cameraLerp(camStart,camMid,smooth(6.6,8.6,t));
-  else if(t<11.4)cp=cameraLerp(camMid,camClose,smooth(8.6,11.4,t));
-  else if(t<13.5)cp=camClose.clone();
-  else cp=cameraLerp(camClose,camEnd,smooth(13.5,15.2,t));
-  cp.x+=Math.sin(t*.2)*.12;
-  camera.position.copy(cp);
-  camera.lookAt(0,4.0,0);
+  // Keep the entire bouquet in frame while the user freely rotates it.
   renderer.render(scene,camera);
   const maxScroll=Math.max(0,linesEl.scrollHeight-codeViewport.clientHeight);
   codeViewport.scrollTop=(t*16)%(maxScroll+Math.max(1,codeViewport.clientHeight*.4));
@@ -544,7 +587,7 @@ document.getElementById('replay').addEventListener('click',play);
 document.getElementById('noteBtn').addEventListener('click',()=>document.getElementById('letter').classList.add('show'));
 document.getElementById('closeNote').addEventListener('click',()=>document.getElementById('letter').classList.remove('show'));
 document.getElementById('letter').addEventListener('click',e=>{if(e.target.id==='letter')e.currentTarget.classList.remove('show')});
-addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7))});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.45))});
 setTimeout(()=>document.getElementById('loading').classList.add('off'),700);
 requestAnimationFrame(animate);
 </script>
