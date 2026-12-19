@@ -44,9 +44,9 @@ button{font:10px system-ui;letter-spacing:.09em;color:#ffeaf1;background:#1a0e17
 <script type="module">
 (async function(){
 
+const lowPower=innerWidth<760||(navigator.deviceMemory||4)<=4||(navigator.hardwareConcurrency||4)<=4;
 let fallbackStarted=false;
 function startCanvasFallback(){
-  const lowPower=innerWidth<760||(navigator.deviceMemory||4)<=4||(navigator.hardwareConcurrency||4)<=4;
 const host=document.getElementById('scene');
   host.innerHTML='';
   const canvas=document.createElement('canvas');
