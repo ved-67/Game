@@ -425,14 +425,74 @@ function isButterflyTemplateMesh(mesh){
   }
   return false;
 }
+const surfaceSamplerCache=new WeakMap();
+function getSurfaceSampler(geometry){
+  let cached=surfaceSamplerCache.get(geometry);
+  if(cached)return cached;
+  const attr=geometry.attributes.position,index=geometry.index;
+  const count=index?Math.floor(index.count/3):Math.floor(attr.count/3);
+  const ia=new Uint32Array(count),ib=new Uint32Array(count),ic=new Uint32Array(count);
+  const cumulative=new Float32Array(count);
+  const a=new V3(),b=new V3(),d=new V3();
+  let areaSum=0,used=0;
+  for(let t=0;t<count;t++){
+    const va=index?index.getX(t*3):t*3;
+    const vb=index?index.getX(t*3+1):t*3+1;
+    const vc=index?index.getX(t*3+2):t*3+2;
+    a.fromBufferAttribute(attr,va);
+    b.fromBufferAttribute(attr,vb);
+    d.fromBufferAttribute(attr,vc);
+    const area=b.clone().sub(a).cross(d.clone().sub(a)).length()*.5;
+    if(area<1e-9)continue;
+    areaSum+=area;
+    ia[used]=va;ib[used]=vb;ic[used]=vc;cumulative[used]=areaSum;used++;
+  }
+  cached={
+    ia:ia.subarray(0,used),ib:ib.subarray(0,used),ic:ic.subarray(0,used),
+    cumulative:cumulative.subarray(0,used),totalArea:areaSum,
+    attr,colorAttr:geometry.attributes.color
+  };
+  surfaceSamplerCache.set(geometry,cached);
+  return cached;
+}
+function matrixAreaScale(matrix){
+  const e=matrix.elements;
+  const sx=Math.hypot(e[0],e[1],e[2]);
+  const sy=Math.hypot(e[4],e[5],e[6]);
+  const sz=Math.hypot(e[8],e[9],e[10]);
+  return (sx*sy+sy*sz+sx*sz)/3;
+}
+function sampleTriangle(sampler,pick){
+  let lo=0,hi=sampler.cumulative.length-1;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(sampler.cumulative[mid]<pick)lo=mid+1;else hi=mid;
+  }
+  return lo;
+}
+function sampleSurfacePoint(sampler,tri,wa,wb,wc,matrix,out){
+  const attr=sampler.attr;
+  const ia=sampler.ia[tri],ib=sampler.ib[tri],ic=sampler.ic[tri];
+  const x=attr.getX(ia)*wa+attr.getX(ib)*wb+attr.getX(ic)*wc;
+  const y=attr.getY(ia)*wa+attr.getY(ib)*wb+attr.getY(ic)*wc;
+  const z=attr.getZ(ia)*wa+attr.getZ(ib)*wb+attr.getZ(ic)*wc;
+  const e=matrix.elements;
+  out[0]=e[0]*x+e[4]*y+e[8]*z+e[12];
+  out[1]=e[1]*x+e[5]*y+e[9]*z+e[13];
+  out[2]=e[2]*x+e[6]*y+e[10]*z+e[14];
+  if(sampler.colorAttr){
+    const col=sampler.colorAttr;
+    out[3]=col.getX(ia)*wa+col.getX(ib)*wb+col.getX(ic)*wc;
+    out[4]=col.getY(ia)*wa+col.getY(ib)*wb+col.getY(ic)*wc;
+    out[5]=col.getZ(ia)*wa+col.getZ(ib)*wb+col.getZ(ic)*wc;
+  }else{out[3]=1;out[4]=1;out[5]=1;}
+}
+
 function createParticleCloud(){
   scene.updateMatrixWorld(true);
   const bouquetInverse=new THREE.Matrix4().copy(bouquet.matrixWorld).invert();
   const meshData=[];
   let totalArea=0;
-
-  // Source meshes are construction templates only. Every visible surface point
-  // is stored in bouquet-local space so it rotates with the bouquet.
   for(const mesh of pieces){
     if(isButterflyTemplateMesh(mesh))continue;
     const saved=mesh.userData.build;
@@ -440,101 +500,64 @@ function createParticleCloud(){
     mesh.scale.copy(saved.baseScale);
     mesh.updateMatrix();
     mesh.updateWorldMatrix(true,false);
-    const localMatrix=new THREE.Matrix4().multiplyMatrices(bouquetInverse,mesh.matrixWorld);
-    const geo=mesh.geometry,attr=geo.attributes.position;
-    if(!attr)continue;
-    const index=geo.index;
-    const triCount=index?Math.floor(index.count/3):Math.floor(attr.count/3);
-    const triangles=[];
-    let cumulative=0;
-    const colorAttr=geo.attributes.color;
+    const matrix=new THREE.Matrix4().multiplyMatrices(bouquetInverse,mesh.matrixWorld);
+    const sampler=getSurfaceSampler(mesh.geometry);
+    if(!sampler.totalArea)continue;
     const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-    const usesVertexColor=!!colorAttr&&mats.some(m=>m&&m.vertexColors);
+    const usesVertexColor=!!sampler.colorAttr&&mats.some(m=>m&&m.vertexColors);
     const baseColor=(mats[0]&&mats[0].color)?mats[0].color.clone():new THREE.Color('#eac4d2');
-    const va=new V3(),vb=new V3(),vc=new V3();
-
-    for(let ti=0;ti<triCount;ti++){
-      const ia=index?index.getX(ti*3):ti*3;
-      const ib=index?index.getX(ti*3+1):ti*3+1;
-      const ic=index?index.getX(ti*3+2):ti*3+2;
-      va.fromBufferAttribute(attr,ia).applyMatrix4(localMatrix);
-      vb.fromBufferAttribute(attr,ib).applyMatrix4(localMatrix);
-      vc.fromBufferAttribute(attr,ic).applyMatrix4(localMatrix);
-      const area=vb.clone().sub(va).cross(vc.clone().sub(va)).length()*.5;
-      if(area<1e-8)continue;
-      cumulative+=area;
-      let ca=baseColor,cb=baseColor,cc=baseColor;
-      if(usesVertexColor){
-        ca=new THREE.Color().fromBufferAttribute(colorAttr,ia).multiply(baseColor);
-        cb=new THREE.Color().fromBufferAttribute(colorAttr,ib).multiply(baseColor);
-        cc=new THREE.Color().fromBufferAttribute(colorAttr,ic).multiply(baseColor);
-      }
-      triangles.push({a:va.clone(),b:vb.clone(),c:vc.clone(),end:cumulative,ca,cb,cc});
-    }
-    if(!triangles.length||cumulative<=0){mesh.visible=false;continue;}
-    meshData.push({mesh,saved,triangles,area:cumulative,usesVertexColor,baseColor});
-    totalArea+=cumulative;
+    const area=sampler.totalArea*matrixAreaScale(matrix);
+    meshData.push({mesh,saved,matrix,sampler,area,usesVertexColor,baseColor});
+    totalArea+=area;
   }
 
-  // 800k particles on phones; one million on wider screens. A single point
-  // draw call and numeric buffers keep the render path compact.
+  // Phone: 4m bouquet points + 2 x 500k butterfly points = 5m total.
+  // Desktop: 5m bouquet points + 1m butterfly points = 6m total.
   const isMobile=innerWidth<760;
-  const PARTICLE_COUNT=isMobile?800000:1000000;
+  const PARTICLE_COUNT=isMobile?4000000:5000000;
   const starts=new Float32Array(PARTICLE_COUNT*3);
   const targets=new Float32Array(PARTICLE_COUNT*3);
   const times=new Float32Array(PARTICLE_COUNT);
   const durations=new Float32Array(PARTICLE_COUNT);
-  const colors=new Float32Array(PARTICLE_COUNT*3);
+  const colors=new Uint8Array(PARTICLE_COUNT*3);
   const seeds=new Float32Array(PARTICLE_COUNT);
   let cursor=0;
+  const sample=new Float64Array(6);
 
   for(let mi=0;mi<meshData.length;mi++){
     const data=meshData[mi];
-    const {mesh,saved,triangles,area}=data;
     const count=mi===meshData.length-1
       ? PARTICLE_COUNT-cursor
-      : Math.max(1,Math.floor(PARTICLE_COUNT*area/totalArea));
+      : Math.max(1,Math.floor(PARTICLE_COUNT*data.area/totalArea));
+    const sampler=data.sampler,matrix=data.matrix,color=data.baseColor;
 
     for(let p=0;p<count&&cursor<PARTICLE_COUNT;p++,cursor++){
-      const pick=Math.random()*area;
-      let lo=0,hi=triangles.length-1;
-      while(lo<hi){
-        const mid=(lo+hi)>>1;
-        if(triangles[mid].end<pick)lo=mid+1;else hi=mid;
-      }
-      const tri=triangles[lo];
-      const root=Math.sqrt(Math.random()),v=Math.random();
-      const wa=1-root,wb=root*(1-v),wc=root*v;
+      const tri=sampleTriangle(sampler,Math.random()*sampler.totalArea);
+      const q=Math.sqrt(Math.random()),v=Math.random();
+      const wa=1-q,wb=q*(1-v),wc=q*v;
+      sampleSurfacePoint(sampler,tri,wa,wb,wc,matrix,sample);
       const ti=cursor*3;
+      targets[ti]=sample[0];targets[ti+1]=sample[1];targets[ti+2]=sample[2];
 
-      targets[ti]=tri.a.x*wa+tri.b.x*wb+tri.c.x*wc;
-      targets[ti+1]=tri.a.y*wa+tri.b.y*wb+tri.c.y*wc;
-      targets[ti+2]=tri.a.z*wa+tri.b.z*wb+tri.c.z*wc;
+      const zDir=Math.random()*2-1,az=Math.random()*Math.PI*2;
+      const radial=Math.sqrt(1-zDir*zDir),radius=8+Math.random()*9;
+      starts[ti]=Math.cos(az)*radial*radius;
+      starts[ti+1]=4.7+zDir*radius;
+      starts[ti+2]=Math.sin(az)*radial*radius;
 
-      // Start on a spherical shell: particles arrive from all 3D directions.
-      const zDir=Math.random()*2-1;
-      const az=Math.random()*Math.PI*2;
-      const radial=Math.sqrt(1-zDir*zDir);
-      const radius=7.5+Math.random()*7.5;
-      starts[ti]=radial*Math.cos(az)*radius;
-      starts[ti+1]=4.45+zDir*radius;
-      starts[ti+2]=radial*Math.sin(az)*radius;
-
-      times[cursor]=saved.start+Math.random()*.42;
-      durations[cursor]=saved.duration+.45+Math.random()*.8;
-
-      const cr=data.usesVertexColor?tri.ca.r*wa+tri.cb.r*wb+tri.cc.r*wc:data.baseColor.r;
-      const cg=data.usesVertexColor?tri.ca.g*wa+tri.cb.g*wb+tri.cc.g*wc:data.baseColor.g;
-      const cb=data.usesVertexColor?tri.ca.b*wa+tri.cb.b*wb+tri.cc.b*wc:data.baseColor.b;
-      const shade=.94+Math.random()*.12;
-      colors[ti]=Math.min(1,cr*shade);
-      colors[ti+1]=Math.min(1,cg*shade);
-      colors[ti+2]=Math.min(1,cb*shade);
+      times[cursor]=data.saved.start+Math.random()*.48;
+      durations[cursor]=data.saved.duration+.55+Math.random()*.85;
+      const cr=data.usesVertexColor?sample[3]*color.r:color.r;
+      const cg=data.usesVertexColor?sample[4]*color.g:color.g;
+      const cb=data.usesVertexColor?sample[5]*color.b:color.b;
+      const shade=.93+Math.random()*.14;
+      colors[ti]=Math.max(0,Math.min(255,Math.round(cr*shade*255)));
+      colors[ti+1]=Math.max(0,Math.min(255,Math.round(cg*shade*255)));
+      colors[ti+2]=Math.max(0,Math.min(255,Math.round(cb*shade*255)));
       seeds[cursor]=Math.random()*1000;
     }
-
     mesh.visible=false;
-    mesh.position.copy(saved.basePos).add(saved.offset);
+    mesh.position.copy(data.saved.basePos).add(data.saved.offset);
     mesh.scale.set(.001,.001,.001);
   }
 
@@ -543,25 +566,22 @@ function createParticleCloud(){
   geometry.setAttribute('aTarget',new THREE.BufferAttribute(targets,3));
   geometry.setAttribute('aStart',new THREE.BufferAttribute(times,1));
   geometry.setAttribute('aDuration',new THREE.BufferAttribute(durations,1));
-  geometry.setAttribute('aColor',new THREE.BufferAttribute(colors,3));
+  geometry.setAttribute('aColor',new THREE.BufferAttribute(colors,3,true));
   geometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));
-
   const shader=new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{
-      uTime:{value:0},
-      uPixelRatio:{value:Math.min(devicePixelRatio,1.45)},
-      uCenter:{value:new V3(0,4.45,0)}
-    },
-    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; uniform float uTime; uniform float uPixelRatio; uniform vec3 uCenter; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position-uCenter+vec3(0.0001));vec3 tangent=normalize(cross(radial,vec3(0.17,1.0,0.31)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*0.017+p*9.0;vec3 orbit=(tangent*sin(spin)+bitangent*cos(spin))*swirl*(1.05+0.65*sin(aSeed));vec3 flutter=radial*cos(spin*0.63+aSeed)*swirl*0.42;vec3 pos=mix(position,aTarget,e)+orbit+flutter;vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float perspective=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.15+0.75*swirl)*uPixelRatio*perspective,1.0,2.8);vColor=aColor;vAlpha=step(0.0,localTime)*(0.78+0.22*e);}',
-    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(0.5);float d=length(uv);float core=1.0-smoothstep(0.10,0.46,d);float halo=1.0-smoothstep(0.22,0.5,d);float alpha=max(core,halo*0.32)*vAlpha;if(alpha<0.012)discard;gl_FragColor=vec4(vColor,alpha);}'
+    uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.45)},uCenter:{value:new V3(0,4.7,0)}},
+    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; uniform float uTime; uniform float uPixelRatio; uniform vec3 uCenter; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position-uCenter+vec3(.0001));vec3 tangent=normalize(cross(radial,vec3(.17,1.0,.31)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*.017+p*9.0;vec3 pos=mix(position,aTarget,e)+(tangent*sin(spin)+bitangent*cos(spin))*swirl*1.15+radial*cos(spin*.63+aSeed)*swirl*.42;vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float persp=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.1+.6*swirl)*uPixelRatio*persp,1.0,2.7);vColor=aColor;vAlpha=step(0.0,localTime)*(.78+.22*e);}',
+    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(.5);float d=length(uv);float core=1.0-smoothstep(.08,.47,d);float halo=1.0-smoothstep(.2,.5,d);float alpha=max(core,halo*.28)*vAlpha;if(alpha<.012)discard;gl_FragColor=vec4(vColor,alpha);}'
   });
-  const particleCloud=new THREE.Points(geometry,shader);
-  particleCloud.frustumCulled=false;
-  bouquet.add(particleCloud);
+  const cloud=new THREE.Points(geometry,shader);
+  cloud.frustumCulled=false;
+  bouquet.add(cloud);
   return shader;
 }
 const particleShader=createParticleCloud();
+
+
 function createButterflyParticleSystem(){
   const sourceMeshes=pieces.filter(isButterflyTemplateMesh);
   const sampled=[];
