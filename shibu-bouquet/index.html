@@ -303,6 +303,35 @@ for(let i=0;i<18;i++){
   makeBud(p,6.2+i*.11,.58+(i%3)*.09);
 }
 
+/* All-around rose/lily dome: front, sides, back and inner core. */
+function addVolumetricBloomLayer(count,rx,ry,rz,centerY,startBase,scaleBase,innerLayer){
+  for(let i=0;i<count;i++){
+    const ny=1-2*(i+.5)/count;
+    const radial=Math.sqrt(Math.max(0,1-ny*ny));
+    const angle=i*2.399963229728653;
+    const nx=Math.cos(angle)*radial,nz=Math.sin(angle)*radial;
+    const pos=new V3(nx*rx,centerY+ny*ry,nz*rz);
+    const normal=new V3(nx/rx,ny/ry,nz/rz).normalize();
+    const isLily=(i%4===0)||(i%11===0);
+    const scale=scaleBase+(i%5)*.018;
+    const start=startBase+i*.026;
+    if(isLily)makeLily(pos,normal,start,scale);
+    else{
+      const palette=innerLayer
+        ? ['#d9b6ab','#c98793','#e3c0b2','#bd7b8d','#d7a3a4']
+        : ['#d9b8b1','#c88a92','#d7b3a5','#c78691','#dfb9ad','#ead0c5'];
+      makeRose(pos,normal,start,scale,palette[i%palette.length]);
+    }
+  }
+}
+addVolumetricBloomLayer(48,2.12,1.18,1.53,4.78,5.85,.62,false);
+addVolumetricBloomLayer(30,1.42,.72,1.02,4.72,7.05,.49,true);
+for(let i=0;i<42;i++){
+  const ny=1-2*(i+.5)/42,radial=Math.sqrt(Math.max(0,1-ny*ny)),angle=i*2.3999632297+1.1;
+  const x=Math.cos(angle)*radial,z=Math.sin(angle)*radial;
+  makeLeaf(new V3(x*(1.12+(i%3)*.12),4.72+ny*.76,z*(.82+(i%4)*.06)),angle,.56+(i%4)*.07,5.5+i*.045);
+}
+
 /* Blue butterfly is itself assembled from individual wings, body and antennae. */
 const butterfly=new THREE.Group();butterfly.userData.isButterflyTemplate=true;bouquet.add(butterfly);butterfly.position.set(0,5.65,1.9);
 const blue=material('#087cff',.22),blueLight=material('#69dcff',.2),dark=material('#101a38',.36);
