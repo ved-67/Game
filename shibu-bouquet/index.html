@@ -332,19 +332,90 @@ for(let i=0;i<42;i++){
   makeLeaf(new V3(x*(1.12+(i%3)*.12),4.72+ny*.76,z*(.82+(i%4)*.06)),angle,.56+(i%4)*.07,5.5+i*.045);
 }
 
-/* Blue butterfly is itself assembled from individual wings, body and antennae. */
-const butterfly=new THREE.Group();butterfly.userData.isButterflyTemplate=true;bouquet.add(butterfly);butterfly.position.set(0,5.65,1.9);
-const blue=material('#087cff',.22),blueLight=material('#69dcff',.2),dark=material('#101a38',.36);
-const wingGeo=makePetalGeometry(.82,.46,false);
-const wingA=addMesh(butterfly,wingGeo,blue,new V3(-.2,.02,0),{x:0,y:0,z:-1.04},new V3(.96,.92,.72),.25,.75,'#168cff',1.8);wingA.name='butterfly-wing';wingA.userData.wingSide=-1;
-const wingB=addMesh(butterfly,wingGeo,blueLight,new V3(.2,.02,.01),{x:0,y:0,z:1.04},new V3(.96,.92,.72),.32,.75,'#63d5ff',1.8);wingB.name='butterfly-wing';wingB.userData.wingSide=1;
-addMesh(butterfly,new THREE.CapsuleGeometry(.025,.22,4,8),dark,new V3(0,.02,.07),{x:0,y:0,z:0},null,.38,.45,'#202238',.7);
-for(let i=0;i<2;i++){
-  const d=i===0?-1:1;
-  addTube(butterfly,[new V3(0,.12,.08),new V3(d*.07,.32,.08),new V3(d*.16,.42,.08)],.008,dark,.42,'#2d3048');
-}
-const butterflyGlow=new THREE.PointLight(0x278eff,2.5,3);butterfly.add(butterflyGlow);
+/* Blue butterflies: four sculpted wings with luminous veins and eyespots.
+   These source meshes are sampled into points and never shown as solid geometry. */
+const butterfly=new THREE.Group();
+butterfly.userData.isButterflyTemplate=true;
+bouquet.add(butterfly);
+const butterflyBody=material('#17335e',.26);
+const butterflyCyan=material('#32cfff',.2);
+const butterflyGlowMat=material('#b5f5ff',.18);
 
+function butterflyWingGeometry(upper){
+  const shape=new THREE.Shape();
+  if(upper){
+    shape.moveTo(0,.06);
+    shape.bezierCurveTo(.30,.48,.78,1.22,1.42,1.34);
+    shape.bezierCurveTo(1.65,1.35,1.72,1.08,1.58,.80);
+    shape.bezierCurveTo(1.50,.54,1.24,.30,.88,.12);
+    shape.bezierCurveTo(.50,-.04,.22,-.05,0,.06);
+  }else{
+    shape.moveTo(0,.02);
+    shape.bezierCurveTo(.32,-.02,.86,.18,1.18,-.22);
+    shape.bezierCurveTo(1.38,-.48,1.32,-.88,1.12,-1.30);
+    shape.bezierCurveTo(.98,-1.13,.90,-.96,.76,-1.12);
+    shape.bezierCurveTo(.55,-1.08,.45,-.87,.27,-.91);
+    shape.bezierCurveTo(.12,-.72,.04,-.35,0,.02);
+  }
+  const geo=new THREE.ShapeGeometry(shape,52),pos=geo.attributes.position,colors=[];
+  const navy=new THREE.Color('#061849'),blue=new THREE.Color('#0879df');
+  const cyan=new THREE.Color('#4bdcff'),pale=new THREE.Color('#b4f5ff');
+  for(let i=0;i<pos.count;i++){
+    const x=Math.abs(pos.getX(i)),y=pos.getY(i),dist=Math.sqrt(x*x+y*y);
+    const inner=1-THREE.MathUtils.smoothstep(dist,.12,1.55);
+    const band=.5+.5*Math.sin(x*10.5+y*7.5+(upper?0:1.2));
+    const eye=Math.exp(-((x-(upper?1.16:.89))**2+(y-(upper?.88:-.68))**2)/.085);
+    const col=navy.clone().lerp(blue,.48+inner*.42).lerp(cyan,.16+band*.19+eye*.62).lerp(pale,eye*.7);
+    colors.push(col.r,col.g,col.b);
+  }
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  return {geo,shape};
+}
+const butterflyParts=[];
+function addButterflyWing(side,upper){
+  const data=butterflyWingGeometry(upper);
+  const wingMat=new THREE.MeshPhysicalMaterial({color:'#ffffff',vertexColors:true,roughness:.24,metalness:.06,clearcoat:.72,clearcoatRoughness:.18,side:THREE.DoubleSide});
+  const wing=addMesh(butterfly,data.geo,wingMat,new V3(0,0,.035),null,new V3(side,1,1),6.65,.72,'#168cff',1.6);
+  wing.userData.wingSide=side;butterflyParts.push(wing);
+
+  const outlinePoints=data.shape.getPoints(72).map(p=>new V3(p.x,p.y,.055));
+  const outlineCurve=new THREE.CatmullRomCurve3(outlinePoints,true,'centripetal');
+  const outline=addMesh(butterfly,new THREE.TubeGeometry(outlineCurve,100,.018,7,true),butterflyCyan,null,null,new V3(side,1,1),6.75,.65,'#65eaff',1.1);
+  outline.userData.wingSide=side;butterflyParts.push(outline);
+
+  const tip=upper?new V3(1.38,1.21,.065):new V3(1.07,-1.12,.065);
+  for(let vein=0;vein<7;vein++){
+    const f=(vein+1)/8;
+    const end=new V3(tip.x*f,tip.y*f,.075);
+    const mid=new V3(end.x*.58,end.y*.54+(upper?.07:-.06),.09);
+    const curve=new THREE.CatmullRomCurve3([new V3(.04,upper?.08:-.04,.07),mid,end]);
+    const line=addMesh(butterfly,new THREE.TubeGeometry(curve,20,.008+(vein%3)*.002,6,false),butterflyCyan,null,null,new V3(side,1,1),6.82+vein*.018,.52,'#43cfff',.85);
+    line.userData.wingSide=side;butterflyParts.push(line);
+  }
+
+  const spots=upper?[[.55,.62],[.88,.88],[1.18,1.02],[1.43,.86],[1.45,.57]]:[[.47,-.40],[.75,-.64],[1.0,-.86],[.86,-1.05]];
+  spots.forEach((p,i)=>{
+    const dot=addMesh(butterfly,new THREE.SphereGeometry(i%2?.042:.06,12,10),i%2?butterflyCyan:butterflyGlowMat,new V3(p[0]*side,p[1],.09),null,new V3(1,.78,.28),6.9+i*.025,.42,'#a9f4ff',.6);
+    dot.userData.wingSide=side;butterflyParts.push(dot);
+  });
+}
+addButterflyWing(-1,true);
+addButterflyWing(1,true);
+addButterflyWing(-1,false);
+addButterflyWing(1,false);
+
+const body=addMesh(butterfly,new THREE.CapsuleGeometry(.055,.48,8,12),butterflyBody,new V3(0,-.02,.04),null,new V3(1,1,1),6.55,.55,'#60c9ff',.45);
+body.userData.wingSide=0;
+const thorax=addMesh(butterfly,new THREE.SphereGeometry(.105,18,14),material('#0c4fbd',.25),new V3(0,.14,.05),null,new V3(1.15,1.25,.9),6.52,.5,'#269dff',.4);
+thorax.userData.wingSide=0;
+const head=addMesh(butterfly,new THREE.SphereGeometry(.078,16,12),butterflyGlowMat,new V3(0,.34,.06),null,new V3(1,1,1),6.5,.48,'#a7efff',.35);
+head.userData.wingSide=0;
+for(let i=0;i<2;i++){
+  const side=i===0?-1:1;
+  const curve=new THREE.CatmullRomCurve3([new V3(0,.39,.06),new V3(side*.10,.62,.07),new V3(side*.22,.74,.07)]);
+  const antenna=addMesh(butterfly,new THREE.TubeGeometry(curve,20,.009,6,false),butterflyCyan,null,null,null,6.7,.45,'#8beaff',.4);
+  antenna.userData.wingSide=0;
+}
 /* Build a point cloud sampled from each actual mesh surface, then pull every point into place. */
 function isButterflyTemplateMesh(mesh){
   let node=mesh;
