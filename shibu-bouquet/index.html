@@ -8,6 +8,18 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;color:#fff}
+#visualFallback{position:fixed;inset:0;z-index:0;display:block;overflow:hidden;pointer-events:auto;background:#030304}
+#visualFallback svg{width:100%;height:100%;display:block;touch-action:none}
+#scene{position:fixed;inset:0;z-index:1;pointer-events:none}
+#scene canvas{pointer-events:auto!important;background:transparent}
+.svgButterfly{transform-box:fill-box;transform-origin:center;filter:url(#softGlow)}
+#butterflyOne{animation:svgFlightOne 17s ease-in-out infinite}
+#butterflyTwo{animation:svgFlightTwo 21s ease-in-out infinite}
+#butterflyOne .wingL,#butterflyOne .wingR,#butterflyTwo .wingL,#butterflyTwo .wingR{transform-box:fill-box;transform-origin:50% 80%;animation:svgWingBeat .78s ease-in-out infinite alternate}
+#butterflyOne .wingR,#butterflyTwo .wingR{animation-delay:-.12s}
+@keyframes svgFlightOne{0%,100%{transform:translate(95px,190px) rotate(-8deg)}25%{transform:translate(300px,170px) rotate(12deg)}50%{transform:translate(330px,430px) rotate(-5deg)}75%{transform:translate(70px,380px) rotate(9deg)}}
+@keyframes svgFlightTwo{0%,100%{transform:translate(335px,280px) rotate(12deg)}25%{transform:translate(85px,410px) rotate(-9deg)}50%{transform:translate(120px,175px) rotate(8deg)}75%{transform:translate(350px,450px) rotate(-10deg)}}
+@keyframes svgWingBeat{from{transform:scaleX(.88) rotate(-5deg)}to{transform:scaleX(1.05) rotate(5deg)}}
 #scene{position:fixed;inset:0}
 #scene canvas{display:block;width:100%;height:100%;touch-action:pan-y}
 #vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 43%,transparent 36%,#0005 82%,#000 115%)}
@@ -33,7 +45,148 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 </style>
 </head>
 <body>
-<div id="scene"></div><div id="vignette"></div>
+<script>
+(()=>{
+ const svg=document.querySelector('#visualFallback svg');
+ const spin=document.getElementById('sceneSpin');
+ if(!svg||!spin)return;
+ let down=false,x=0,y=0,yaw=0,pitch=0;
+ svg.addEventListener('pointerdown',e=>{down=true;x=e.clientX;y=e.clientY;try{svg.setPointerCapture(e.pointerId)}catch(_){}});
+ svg.addEventListener('pointerup',()=>down=false);
+ svg.addEventListener('pointercancel',()=>down=false);
+ svg.addEventListener('pointermove',e=>{
+  if(!down)return;
+  yaw-=(e.clientX-x)*.55;
+  pitch=Math.max(-12,Math.min(12,pitch+(e.clientY-y)*.18));
+  spin.style.transform='perspective(1100px) rotateY('+yaw+'deg) rotateX('+pitch+'deg)';
+  x=e.clientX;y=e.clientY;
+ });
+ const reset=document.getElementById('resetView');
+ if(reset)reset.addEventListener('click',()=>{yaw=0;pitch=0;spin.style.transform='none';});
+})();
+</script><div id="visualFallback"><svg viewBox="0 0 440 720" role="img" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <radialGradient id="roseA"><stop stop-color="#ffe1e4"/><stop offset=".48" stop-color="#d987a4"/><stop offset="1" stop-color="#78334f"/></radialGradient>
+ <radialGradient id="roseB"><stop stop-color="#fff1e6"/><stop offset=".55" stop-color="#e2b3ad"/><stop offset="1" stop-color="#8e5262"/></radialGradient>
+ <linearGradient id="lily" x2="0" y2="1"><stop stop-color="#fff5f3"/><stop offset=".4" stop-color="#f6c9d6"/><stop offset="1" stop-color="#b62c65"/></linearGradient>
+ <linearGradient id="leaf" x2="1" y2="1"><stop stop-color="#7fb17a"/><stop offset=".5" stop-color="#315b3d"/><stop offset="1" stop-color="#142e27"/></linearGradient>
+ <linearGradient id="paper" x2="1" y2="1"><stop stop-color="#f0b6c9"/><stop offset=".52" stop-color="#b96588"/><stop offset="1" stop-color="#71354f"/></linearGradient>
+ <linearGradient id="blueWing" x2=".8" y2="1"><stop stop-color="#e2ffff"/><stop offset=".18" stop-color="#42cfff"/><stop offset=".48" stop-color="#087de4"/><stop offset=".8" stop-color="#143d9c"/><stop offset="1" stop-color="#061331"/></linearGradient>
+ <radialGradient id="glowBlue"><stop stop-color="#fff"/><stop offset=".22" stop-color="#a7f6ff"/><stop offset=".55" stop-color="#20baff"/><stop offset="1" stop-color="#008bff" stop-opacity="0"/></radialGradient>
+ <filter id="softGlow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <g id="roseShape">
+  <g fill="url(#roseA)" stroke="#f5c6d3" stroke-opacity=".55" stroke-width="1.4">
+   <ellipse rx="13" ry="26" cy="-13" transform="rotate(0)"/>
+   <ellipse rx="13" ry="26" cy="-13" transform="rotate(60)"/>
+   <ellipse rx="13" ry="26" cy="-13" transform="rotate(120)"/>
+   <ellipse rx="13" ry="26" cy="-13" transform="rotate(180)"/>
+   <ellipse rx="13" ry="26" cy="-13" transform="rotate(240)"/>
+   <ellipse rx="13" ry="26" cy="-13" transform="rotate(300)"/>
+  </g>
+  <g fill="none" stroke="#ffe4e8" stroke-opacity=".5" stroke-width="1.2"><path d="M0 0 Q-8 -17 -1 -29 M0 0 Q15 -16 9 -27 M0 0 Q-16 -4 -23 -13"/></g>
+  <circle r="12" fill="#a44768"/><path d="M-10 2 Q-4 -12 5 -9 Q14 -5 7 5 Q-1 13 -10 2Z" fill="#f4b8c9"/><circle r="3.2" fill="#ffe0ac"/>
+ </g>
+ <g id="roseCream">
+  <g fill="url(#roseB)" stroke="#f8e3da" stroke-opacity=".65" stroke-width="1.3">
+   <ellipse rx="12" ry="25" cy="-12" transform="rotate(0)"/>
+   <ellipse rx="12" ry="25" cy="-12" transform="rotate(60)"/>
+   <ellipse rx="12" ry="25" cy="-12" transform="rotate(120)"/>
+   <ellipse rx="12" ry="25" cy="-12" transform="rotate(180)"/>
+   <ellipse rx="12" ry="25" cy="-12" transform="rotate(240)"/>
+   <ellipse rx="12" ry="25" cy="-12" transform="rotate(300)"/>
+  </g><circle r="10" fill="#ba7482"/><path d="M-8 0 Q-1 -13 8 -4 Q11 6 0 9 Q-9 8 -8 0Z" fill="#f8d9cb"/>
+ </g>
+ <g id="lilyShape">
+  <g fill="url(#lily)" stroke="#ffe8ee" stroke-width="1.35">
+   <path d="M0 4 C-30 -8 -47 -42 -21 -49 C-6 -51 -1 -17 0 4Z"/>
+   <path d="M0 4 C30 -8 47 -42 21 -49 C6 -51 1 -17 0 4Z"/>
+   <path d="M0 4 C-20 -8 -30 18 -15 43 C-5 54 -1 25 0 4Z"/>
+   <path d="M0 4 C20 -8 30 18 15 43 C5 54 1 25 0 4Z"/>
+   <path d="M0 4 C-10 -28 -12 -55 0 -59 C12 -55 10 -28 0 4Z"/>
+   <path d="M0 4 C-4 -10 -4 25 0 34 C4 25 4 -10 0 4Z"/>
+  </g>
+  <g fill="none" stroke="#bb3767" stroke-width="1.5" stroke-linecap="round"><path d="M0 2 Q-13 -20 -25 -40 M0 2 Q13 -20 25 -40 M0 2 Q-6 -26 0 -52 M0 2 Q-12 10 -14 35 M0 2 Q12 10 14 35"/></g>
+  <circle r="5" fill="#e3b15f"/>
+  <g stroke="#e9ba6e" stroke-width="1.8"><path d="M0 0 L-16 -13 M0 0 L16 -13 M0 0 L0 -20"/><circle cx="-16" cy="-13" r="2.5" fill="#d9a24a"/><circle cx="16" cy="-13" r="2.5" fill="#d9a24a"/><circle cy="-20" r="2.5" fill="#d9a24a"/></g>
+ </g>
+ <g id="leafShape"><path d="M0 0 C-5 -27 7 -52 44 -68 C49 -30 29 -4 0 0Z" fill="url(#leaf)" stroke="#9abe88" stroke-opacity=".5" stroke-width="1.2"/><path d="M0 0 Q20 -30 42 -64" fill="none" stroke="#a9c68c" stroke-opacity=".6" stroke-width="1.5"/></g>
+ <g id="blueButterfly">
+  <g class="wingL">
+   <path d="M0 0 C-20 -53 -83 -126 -142 -112 C-160 -108 -157 -76 -143 -56 C-160 -34 -139 -13 -117 -9 C-127 25 -96 51 -66 26 C-45 13 -21 11 0 0Z" fill="url(#blueWing)" stroke="#d4ffff" stroke-width="3"/>
+   <path d="M-5 1 Q-55 -71 -142 -108 M-8 0 Q-87 -72 -153 -60 M-4 2 Q-93 -38 -129 -8 M-1 0 Q-62 0 -72 37" fill="none" stroke="#77eaff" stroke-opacity=".85" stroke-width="2"/>
+   <g filter="url(#softGlow)" fill="url(#glowBlue)"><circle cx="-133" cy="-94" r="17"/><circle cx="-139" cy="-48" r="15"/><circle cx="-104" cy="-30" r="19"/><circle cx="-72" cy="-4" r="13"/></g>
+  </g>
+  <g class="wingR">
+   <path d="M0 0 C20 -53 83 -126 142 -112 C160 -108 157 -76 143 -56 C160 -34 139 -13 117 -9 C127 25 96 51 66 26 C45 13 21 11 0 0Z" fill="url(#blueWing)" stroke="#d4ffff" stroke-width="3"/>
+   <path d="M5 1 Q55 -71 142 -108 M8 0 Q87 -72 153 -60 M4 2 Q93 -38 129 -8 M1 0 Q62 0 72 37" fill="none" stroke="#77eaff" stroke-opacity=".85" stroke-width="2"/>
+   <g filter="url(#softGlow)" fill="url(#glowBlue)"><circle cx="133" cy="-94" r="17"/><circle cx="139" cy="-48" r="15"/><circle cx="104" cy="-30" r="19"/><circle cx="72" cy="-4" r="13"/></g>
+  </g>
+  <path d="M0 -24 Q-8 -3 0 28 Q8 -3 0 -24Z" fill="#85eaff" stroke="#d7ffff" stroke-width="1.4"/>
+  <circle cy="-26" r="6" fill="#baf8ff"/>
+  <path d="M0 -26 Q-12 -45 -21 -47 M0 -26 Q12 -45 21 -47" fill="none" stroke="#9bedff" stroke-width="2"/>
+  <circle cx="-21" cy="-47" r="2.5" fill="#d4ffff"/><circle cx="21" cy="-47" r="2.5" fill="#d4ffff"/>
+ </g>
+</defs>
+<g id="sceneSpin">
+ <!-- deep foliage and stems on both sides -->
+ <g fill="none" stroke="#315b3d" stroke-width="5" stroke-linecap="round">
+  <path d="M215 585 Q165 420 81 277 M219 585 Q180 425 148 242 M220 585 Q223 390 224 206 M225 585 Q270 406 314 250 M226 585 Q302 440 369 307 M218 585 Q120 440 45 353"/>
+  <path d="M216 580 Q218 410 102 330 M223 580 Q232 430 340 350"/>
+ </g>
+ <g opacity=".98">
+  <use href="#leafShape" transform="translate(155 486) rotate(-65) scale(1.1)"/>
+  <use href="#leafShape" transform="translate(183 524) rotate(-35) scale(1.12)"/>
+  <use href="#leafShape" transform="translate(241 517) rotate(40) scale(1.13)"/>
+  <use href="#leafShape" transform="translate(277 480) rotate(70) scale(1.06)"/>
+  <use href="#leafShape" transform="translate(115 423) rotate(-78) scale(.86)"/>
+  <use href="#leafShape" transform="translate(318 421) rotate(82) scale(.92)"/>
+  <use href="#leafShape" transform="translate(85 365) rotate(-76) scale(.8)"/>
+  <use href="#leafShape" transform="translate(353 367) rotate(75) scale(.8)"/>
+  <use href="#leafShape" transform="translate(153 362) rotate(-48) scale(.7)"/>
+  <use href="#leafShape" transform="translate(285 356) rotate(52) scale(.72)"/>
+  <use href="#leafShape" transform="translate(202 424) rotate(-20) scale(.95)"/>
+  <use href="#leafShape" transform="translate(244 402) rotate(24) scale(.85)"/>
+ </g>
+ <!-- rear and side blooms create a rounded, full bunch -->
+ <g opacity=".95">
+  <use href="#roseCream" transform="translate(77 319) scale(.9)"/>
+  <use href="#roseShape" transform="translate(137 265) scale(.95)"/>
+  <use href="#roseCream" transform="translate(205 235) scale(.87)"/>
+  <use href="#roseShape" transform="translate(286 268) scale(.98)"/>
+  <use href="#roseCream" transform="translate(359 329) scale(.86)"/>
+  <use href="#roseShape" transform="translate(102 395) scale(.95)"/>
+  <use href="#roseCream" transform="translate(330 402) scale(.98)"/>
+  <use href="#roseShape" transform="translate(171 420) scale(.9)"/>
+  <use href="#roseCream" transform="translate(260 424) scale(.95)"/>
+ </g>
+ <!-- lilies in front and around the rose dome -->
+ <use href="#lilyShape" transform="translate(95 292) rotate(-18) scale(1.05)"/>
+ <use href="#lilyShape" transform="translate(196 292) rotate(8) scale(1.16)"/>
+ <use href="#lilyShape" transform="translate(306 304) rotate(24) scale(1.07)"/>
+ <use href="#lilyShape" transform="translate(145 358) rotate(-12) scale(.98)"/>
+ <use href="#lilyShape" transform="translate(258 367) rotate(13) scale(1.0)"/>
+ <use href="#roseShape" transform="translate(53 385) scale(.82)"/>
+ <use href="#roseShape" transform="translate(383 382) scale(.8)"/>
+ <use href="#roseCream" transform="translate(205 382) scale(.98)"/>
+ <use href="#roseShape" transform="translate(211 330) scale(.82)"/>
+ <!-- wrapping cone, folded panels, satin bow -->
+ <path d="M104 445 Q220 500 336 445 L276 687 Q220 711 164 687Z" fill="url(#paper)" stroke="#e7a7bc" stroke-width="3"/>
+ <path d="M104 445 Q145 489 170 687 L210 700 L180 476Z" fill="#f6c3d0" opacity=".48"/>
+ <path d="M336 445 Q295 489 270 687 L230 700 L260 476Z" fill="#82435d" opacity=".55"/>
+ <path d="M220 480 L220 695" stroke="#f5c7d5" stroke-opacity=".55" stroke-width="2"/>
+ <path d="M178 465 Q220 486 262 465" fill="none" stroke="#f8dce2" stroke-width="7" stroke-linecap="round"/>
+ <g fill="none" stroke="#f5e6e8" stroke-width="9" stroke-linecap="round">
+  <path d="M220 465 C170 417 139 455 174 482 Q198 490 220 465"/>
+  <path d="M220 465 C270 417 301 455 266 482 Q242 490 220 465"/>
+ </g>
+ <path d="M214 466 Q200 510 188 535 L215 519 L221 478Z M226 466 Q240 510 252 535 L225 519Z" fill="#e8cdd5" stroke="#fff0f2" stroke-width="2"/>
+ <ellipse cx="220" cy="465" rx="12" ry="10" fill="#fff0f2" stroke="#b97891" stroke-width="2"/>
+ <!-- two little wandering electric-blue butterflies -->
+ <g id="butterflyOne" class="svgButterfly"><use href="#blueButterfly" transform="scale(.54)"/></g>
+ <g id="butterflyTwo" class="svgButterfly"><use href="#blueButterfly" transform="scale(.39)"/></g>
+</g>
+</svg>
+</div><div id="scene"></div><div id="vignette"></div>
 <div id="brand">A tiny universe<b>for Shibu ♡</b></div>
 <button id="noteBtn">A LITTLE NOTE ♡</button>
 <button id="resetView">RESET VIEW ↺</button>
@@ -49,13 +202,14 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
 
 const host=document.getElementById('scene');
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x030304);
+scene.background=null;
 const camera=new THREE.PerspectiveCamera(34,innerWidth/innerHeight,.1,90);
 camera.position.set(0,3.65,19.0);
 camera.lookAt(0,3.35,0);
 
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.45));
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.2));
+renderer.setClearColor(0x030304,0);
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
