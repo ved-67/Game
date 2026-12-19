@@ -512,7 +512,7 @@ const sourceLines=[
 '    grow_stems_and_each_leaf()',
 '    arrange_blooms(count=30)',
 '    fill_open_spaces_with_buds()',
-'    particle_count = 118000  # mobile-safe GPU budget',
+'    particle_count = 800000 if mobile else 1000000',
 '    origins = uniform_sphere_shell(radius=(7.5, 15.0))',
 '    for atom in particles:',
 '        target = sample_mesh_surface_area_weighted()',
@@ -522,6 +522,8 @@ const sourceLines=[
 '        atom.remain_as_a_visible_surface_point()',
 '    camera = dolly_in_then_reveal_full_bouquet()'
 ];
+const countLabel=innerWidth<760?'800,000':'1,000,000';
+document.getElementById('codeHead').textContent='bouquet.py  /  '+countLabel+' live particles  /  touch-drag to rotate';
 const linesEl=document.getElementById('codeLines');
 linesEl.innerHTML=sourceLines.map((line,i)=>{
   const safe=line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
