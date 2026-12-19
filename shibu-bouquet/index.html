@@ -509,12 +509,14 @@ function animate(now){
   if(!running)return;
   requestAnimationFrame(animate);
   const t=(now-startTime)/1000;
-  // The meshes remain invisible; only the dense particle surface is rendered.\n  particleShader.uniforms.uTime.value=t;
+  // The meshes remain invisible; only the dense particle surface is rendered.
+  particleShader.uniforms.uTime.value=t;
   rotation+=(targetRotation-rotation)*.045;
   bouquet.rotation.y=rotation+Math.sin(t*.22)*.025;
   bouquet.position.y=Math.sin(t*.6)*.025;
   const bp=new V3(Math.sin(t*.78)*2.45,5.65+Math.sin(t*1.15)*.55,1.65+Math.cos(t*.7)*.25);
-  // The butterfly is also represented only by its converged particle silhouette.\n  const d=dustGeo.attributes.position;
+  // The butterfly is also represented only by its converged particle silhouette.
+  const d=dustGeo.attributes.position;
   for(let i=0;i<d.count;i++){
     const y=d.getY(i)+Math.sin(t*.5+i)*.0018;
     d.setY(i,y);
@@ -535,7 +537,8 @@ function animate(now){
   if(t>15.2){document.getElementById('replay').classList.add('show');running=false}
 }
 function play(){
-  // Reset time to send every particle back out to its spherical starting orbit.\n  startTime=performance.now();running=true;document.getElementById('replay').classList.remove('show');requestAnimationFrame(animate);
+  // Reset time to send every particle back out to its spherical starting orbit.
+  startTime=performance.now();running=true;document.getElementById('replay').classList.remove('show');requestAnimationFrame(animate);
 }
 document.getElementById('replay').addEventListener('click',play);
 document.getElementById('noteBtn').addEventListener('click',()=>document.getElementById('letter').classList.add('show'));
