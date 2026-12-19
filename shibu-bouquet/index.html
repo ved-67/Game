@@ -776,7 +776,6 @@ function animate(now){
   particleShader.uniforms.uTime.value=t;
   butterflySystem.shaderA.uniforms.uTime.value=t;
   butterflySystem.shaderB.uniforms.uTime.value=t;
-  butterflySystem.shader.uniforms.uTime.value=t;
   rotation+=(targetRotation-rotation)*.045;
   bouquet.rotation.y=rotation;
   bouquet.position.y=0;
