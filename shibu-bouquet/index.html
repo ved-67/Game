@@ -28,13 +28,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 .paper p{font:14px/1.8 system-ui;color:#f0e3e8}
 .paper .sign{font:italic 20px Georgia;color:#f4cbd8;margin-top:20px}
 .paper button{margin-top:17px;padding:9px 19px;border-radius:30px;border:1px solid #c993a7;background:transparent;color:#fff}
-#loading{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#030304;color:#f0c9d8;font:10px system-ui;letter-spacing:.2em;transition:opacity .7s}
-#loading.off{opacity:0;pointer-events:none}
+#loading{display:none!important}
 @media(min-width:700px){#codePanel{height:15vh;max-height:170px;padding-left:max(18px,calc((100vw - 620px)/2))}#codeLines{font-size:10px}}
 </style>
 </head>
 <body>
-<div id="loading">ASSEMBLING A LITTLE GARDEN FOR SHIBU</div>
 <div id="scene"></div><div id="vignette"></div>
 <div id="brand">A tiny universe<b>for Shibu ♡</b></div>
 <button id="noteBtn">A LITTLE NOTE ♡</button>
@@ -185,10 +183,10 @@ function makeLily(pos,normal,start,scale){
 function makeRose(pos,normal,start,scale,baseColor){
   const root=new THREE.Group();root.position.copy(pos);root.quaternion.setFromUnitVectors(axisZ,normal.clone().normalize());bouquet.add(root);
   // Five overlapping petal rings create a fuller, deeper rose head.
-  const layers=[5,8,11,14,16];
+  const layers=[5,7,9,11];
   const geoOuter=makePetalGeometry(.68,.235,false),geoInner=makePetalGeometry(.52,.19,false);
   for(let layer=0;layer<layers.length;layer++){
-    const count=layers[layer],radius=[.012,.105,.19,.275,.34][layer];
+    const count=layers[layer],radius=[.012,.12,.235,.34][layer];
     for(let i=0;i<count;i++){
       const a=(i/count)*Math.PI*2+layer*.31;
       const geom=layer<2?geoOuter:geoInner;
@@ -324,10 +322,10 @@ function addVolumetricBloomLayer(count,rx,ry,rz,centerY,startBase,scaleBase,inne
     }
   }
 }
-addVolumetricBloomLayer(48,2.12,1.18,1.53,4.78,5.85,.62,false);
-addVolumetricBloomLayer(30,1.42,.72,1.02,4.72,7.05,.49,true);
-for(let i=0;i<42;i++){
-  const ny=1-2*(i+.5)/42,radial=Math.sqrt(Math.max(0,1-ny*ny)),angle=i*2.3999632297+1.1;
+addVolumetricBloomLayer(24,2.12,1.18,1.53,4.78,5.85,.62,false);
+addVolumetricBloomLayer(14,1.42,.72,1.02,4.72,7.05,.49,true);
+for(let i=0;i<20;i++){
+  const ny=1-2*(i+.5)/20,radial=Math.sqrt(Math.max(0,1-ny*ny)),angle=i*2.3999632297+1.1;
   const x=Math.cos(angle)*radial,z=Math.sin(angle)*radial;
   makeLeaf(new V3(x*(1.12+(i%3)*.12),4.72+ny*.76,z*(.82+(i%4)*.06)),angle,.56+(i%4)*.07,5.5+i*.045);
 }
@@ -516,8 +514,8 @@ function createParticleCloud(){
   const isMobile=innerWidth<760;
   const deviceMemoryGB=navigator.deviceMemory||4;
   const PARTICLE_COUNT=isMobile
-    ? (deviceMemoryGB<=4?180000:deviceMemoryGB<=6?280000:420000)
-    : (deviceMemoryGB<=8?1200000:2200000);
+    ? (deviceMemoryGB<=4?90000:deviceMemoryGB<=6?150000:240000)
+    : (deviceMemoryGB<=8?700000:1400000);
   const starts=new Float32Array(PARTICLE_COUNT*3);
   const targets=new Float32Array(PARTICLE_COUNT*3);
   const times=new Float32Array(PARTICLE_COUNT);
@@ -605,8 +603,8 @@ function createButterflyParticleSystem(){
   const isMobile=innerWidth<760;
   const deviceMemoryGB=navigator.deviceMemory||4;
   const COUNT=isMobile
-    ? (deviceMemoryGB<=4?28000:deviceMemoryGB<=6?48000:75000)
-    : (deviceMemoryGB<=8?160000:280000); // per butterfly
+    ? (deviceMemoryGB<=4?12000:deviceMemoryGB<=6?22000:36000)
+    : (deviceMemoryGB<=8?100000:180000); // per butterfly
   const starts=new Float32Array(COUNT*3),targets=new Float32Array(COUNT*3);
   const times=new Float32Array(COUNT),durations=new Float32Array(COUNT);
   const colors=new Uint8Array(COUNT*3),seeds=new Float32Array(COUNT),wings=new Float32Array(COUNT);
@@ -745,10 +743,10 @@ const sourceLines=[
 '    camera = dolly_in_then_reveal_full_bouquet()'
 ];
 const countLabel=innerWidth<760?'800,000':'1,000,000';
-const mobileBudget=(navigator.deviceMemory||4)<=4;
-const flowerBudget=innerWidth<760?(mobileBudget?180000:(navigator.deviceMemory||6)<=6?280000:420000):((navigator.deviceMemory||8)<=8?1200000:2200000);
-const butterflyBudget=innerWidth<760?(mobileBudget?28000:(navigator.deviceMemory||6)<=6?48000:75000):((navigator.deviceMemory||8)<=8?160000:280000);
-document.getElementById('codeHead').textContent=(flowerBudget+butterflyBudget*2).toLocaleString()+' active GPU particles  /  quality matched to device'
+const memoryGB=navigator.deviceMemory||4;
+const flowerBudget=innerWidth<760?(memoryGB<=4?90000:memoryGB<=6?150000:240000):(memoryGB<=8?700000:1400000);
+const butterflyBudget=innerWidth<760?(memoryGB<=4?12000:memoryGB<=6?22000:36000):(memoryGB<=8?100000:180000);
+document.getElementById('codeHead').textContent=(flowerBudget+butterflyBudget*2).toLocaleString()+' live particles  /  2 butterflies';
 const linesEl=document.getElementById('codeLines');
 linesEl.innerHTML=sourceLines.map((line,i)=>{
   const safe=line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -813,6 +811,7 @@ function animate(now){
   d.needsUpdate=true;
   // Keep the entire bouquet in frame while the user freely rotates it.
   renderer.render(scene,camera);
+  if(!window.__gardenFirstFrame){window.__gardenFirstFrame=true;document.body.classList.add('garden-ready');}
   const maxScroll=Math.max(0,linesEl.scrollHeight-codeViewport.clientHeight);
   codeViewport.scrollTop=(t*16)%(maxScroll+Math.max(1,codeViewport.clientHeight*.4));
 }
@@ -820,7 +819,6 @@ document.getElementById('noteBtn').addEventListener('click',()=>document.getElem
 document.getElementById('closeNote').addEventListener('click',()=>document.getElementById('letter').classList.remove('show'));
 document.getElementById('letter').addEventListener('click',e=>{if(e.target.id==='letter')e.currentTarget.classList.remove('show')});
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.45))});
-setTimeout(()=>document.getElementById('loading').classList.add('off'),700);
 requestAnimationFrame(animate);
 </script>
 </body>
