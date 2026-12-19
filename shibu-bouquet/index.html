@@ -21,8 +21,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 #codeViewport{height:calc(100% - 18px);overflow:hidden;mask-image:linear-gradient(transparent,#000 8%,#000 90%,transparent)}
 #codeLines{font:clamp(7px,1.8vw,10px)/1.56 ui-monospace,SFMono-Regular,Consolas,monospace;color:#c5bbc1;white-space:pre;will-change:transform}
 .line{height:1.56em}.ln{display:inline-block;width:31px;text-align:right;color:#655761;margin-right:12px}.kw{color:#dca7cf}.fn{color:#9cc8d6}.num{color:#e3bf8f}.str{color:#b2c99e}.cm{color:#756c74}.op{color:#e8a1bd}
-#replay{position:fixed;z-index:4;right:13px;bottom:calc(15vh + 12px);opacity:0;pointer-events:none;transition:.4s;border:1px solid #eac8d6aa;background:#22131d;color:#f8eaf0;border-radius:30px;padding:9px 14px;font:10px system-ui;letter-spacing:.1em}
-#replay.show{opacity:1;pointer-events:auto}
 #letter{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:24px;background:#050304d9;backdrop-filter:blur(12px);opacity:0;visibility:hidden;transition:.4s}
 #letter.show{opacity:1;visibility:visible}
 .paper{width:min(420px,100%);padding:32px 25px;background:linear-gradient(145deg,#3a202c,#171015);border:1px solid #d6a5b6;border-radius:8px;text-align:center;box-shadow:0 20px 90px #000}
@@ -42,7 +40,6 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030304;col
 <button id="noteBtn">A LITTLE NOTE ♡</button>
 <button id="resetView">RESET VIEW ↺</button>
 <div id="dragHint">DRAG TO ROTATE 360° · DRAG UP/DOWN TO TILT</div>
-<div id="replay">REPLAY THE ASSEMBLY ↻</div>
 <section id="codePanel">
 <div id="codeHead">bouquet.py &nbsp; / &nbsp; procedural flower assembly</div>
 <div id="codeViewport"><div id="codeLines"></div></div>
@@ -77,6 +74,7 @@ light(0x788dff,45,-3,5,-5);
 light(0xf0a7c7,50,2,2,8);
 
 const bouquet=new THREE.Group();
+bouquet.scale.setScalar(1.08);
 scene.add(bouquet);
 const pieces=[];
 const particleRecords=[];
@@ -285,7 +283,7 @@ const lilies=[
 lilies.forEach((v,i)=>{
   const p=new V3(v[0],v[1],v[2]);
   const n=new V3(v[0]*.12,.28+(v[1]-4.3)*.16,1.0+v[2]*.12);
-  makeLily(p,n,4.15+i*.19,.78+(i%3)*.035);
+  makeLily(p,n,4.15+i*.19,.91+(i%3)*.04);
 });
 const roses=[
 [-2.0,5.25,-.25,'#d9b8b1'],[-1.2,5.72,-.24,'#c88a92'],[0,5.95,-.25,'#d7b3a5'],[1.15,5.72,-.22,'#c78691'],[2.02,5.18,-.15,'#dfb9ad'],
@@ -296,7 +294,7 @@ const roses=[
 roses.forEach((v,i)=>{
   const p=new V3(v[0],v[1],v[2]);
   const n=new V3(v[0]*.10,.24+(v[1]-4.3)*.13,1.0+v[2]*.1);
-  makeRose(p,n,4.55+i*.16,.62+(i%4)*.035,v[3]);
+  makeRose(p,n,4.55+i*.16,.73+(i%4)*.04,v[3]);
 });
 /* Tiny filler buds and sprigs fill the gaps between the main blooms. */
 for(let i=0;i<18;i++){
@@ -306,11 +304,11 @@ for(let i=0;i<18;i++){
 }
 
 /* Blue butterfly is itself assembled from individual wings, body and antennae. */
-const butterfly=new THREE.Group();bouquet.add(butterfly);butterfly.position.set(0,5.65,1.9);
-const blue=material('#1689ef',.28),blueLight=material('#66d6ff',.22),dark=material('#171c31',.45);
-const wingGeo=makePetalGeometry(.58,.30,false);
-const wingA=addMesh(butterfly,wingGeo,blue,new V3(-.13,.02,0),{x:0,y:0,z:-1.04},new V3(.62,.68,.5),.25,.75,'#249cff',1.8);wingA.name='butterfly-wing';
-const wingB=addMesh(butterfly,wingGeo,blueLight,new V3(.13,.02,.01),{x:0,y:0,z:1.04},new V3(.62,.68,.5),.32,.75,'#58cfff',1.8);wingB.name='butterfly-wing';
+const butterfly=new THREE.Group();butterfly.userData.isButterflyTemplate=true;bouquet.add(butterfly);butterfly.position.set(0,5.65,1.9);
+const blue=material('#087cff',.22),blueLight=material('#69dcff',.2),dark=material('#101a38',.36);
+const wingGeo=makePetalGeometry(.82,.46,false);
+const wingA=addMesh(butterfly,wingGeo,blue,new V3(-.2,.02,0),{x:0,y:0,z:-1.04},new V3(.96,.92,.72),.25,.75,'#168cff',1.8);wingA.name='butterfly-wing';wingA.userData.wingSide=-1;
+const wingB=addMesh(butterfly,wingGeo,blueLight,new V3(.2,.02,.01),{x:0,y:0,z:1.04},new V3(.96,.92,.72),.32,.75,'#63d5ff',1.8);wingB.name='butterfly-wing';wingB.userData.wingSide=1;
 addMesh(butterfly,new THREE.CapsuleGeometry(.025,.22,4,8),dark,new V3(0,.02,.07),{x:0,y:0,z:0},null,.38,.45,'#202238',.7);
 for(let i=0;i<2;i++){
   const d=i===0?-1:1;
@@ -319,6 +317,14 @@ for(let i=0;i<2;i++){
 const butterflyGlow=new THREE.PointLight(0x278eff,2.5,3);butterfly.add(butterflyGlow);
 
 /* Build a point cloud sampled from each actual mesh surface, then pull every point into place. */
+function isButterflyTemplateMesh(mesh){
+  let node=mesh;
+  while(node){
+    if(node.userData&&node.userData.isButterflyTemplate)return true;
+    node=node.parent;
+  }
+  return false;
+}
 function createParticleCloud(){
   scene.updateMatrixWorld(true);
   const bouquetInverse=new THREE.Matrix4().copy(bouquet.matrixWorld).invert();
@@ -328,6 +334,7 @@ function createParticleCloud(){
   // Source meshes are construction templates only. Every visible surface point
   // is stored in bouquet-local space so it rotates with the bouquet.
   for(const mesh of pieces){
+    if(isButterflyTemplateMesh(mesh))continue;
     const saved=mesh.userData.build;
     mesh.position.copy(saved.basePos);
     mesh.scale.copy(saved.baseScale);
@@ -455,6 +462,107 @@ function createParticleCloud(){
   return shader;
 }
 const particleShader=createParticleCloud();
+function createButterflyParticleSystem(){
+  const sourceMeshes=pieces.filter(isButterflyTemplateMesh);
+  const sampled=[];
+  let totalArea=0;
+  for(const mesh of sourceMeshes){
+    mesh.updateMatrix();
+    const geo=mesh.geometry,attr=geo.attributes.position,index=geo.index;
+    const triCount=index?Math.floor(index.count/3):Math.floor(attr.count/3);
+    const tris=[];
+    let areaSum=0;
+    const mat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
+    const baseColor=mat&&mat.color?mat.color.clone():new THREE.Color('#168cff');
+    const a=new V3(),b=new V3(),d=new V3();
+    for(let i=0;i<triCount;i++){
+      const ia=index?index.getX(i*3):i*3;
+      const ib=index?index.getX(i*3+1):i*3+1;
+      const ic=index?index.getX(i*3+2):i*3+2;
+      a.fromBufferAttribute(attr,ia).applyMatrix4(mesh.matrix);
+      b.fromBufferAttribute(attr,ib).applyMatrix4(mesh.matrix);
+      d.fromBufferAttribute(attr,ic).applyMatrix4(mesh.matrix);
+      const ar=b.clone().sub(a).cross(d.clone().sub(a)).length()*.5;
+      if(ar<1e-8)continue;
+      areaSum+=ar;
+      tris.push({a:a.clone(),b:b.clone(),c:d.clone(),end:areaSum});
+    }
+    if(areaSum>0)sampled.push({mesh,tris,area:areaSum,color:baseColor,wingSide:mesh.userData.wingSide||0});
+    totalArea+=areaSum;
+  }
+
+  // Each butterfly is composed of 500,000 atoms. Two animated instances share
+  // a single geometry and shader, giving one million continuously flying atoms.
+  const COUNT=500000;
+  const starts=new Float32Array(COUNT*3);
+  const targets=new Float32Array(COUNT*3);
+  const times=new Float32Array(COUNT);
+  const durations=new Float32Array(COUNT);
+  const colors=new Float32Array(COUNT*3);
+  const seeds=new Float32Array(COUNT);
+  const wings=new Float32Array(COUNT);
+  let cursor=0;
+
+  for(let mi=0;mi<sampled.length;mi++){
+    const item=sampled[mi];
+    const count=mi===sampled.length-1?COUNT-cursor:Math.max(1,Math.floor(COUNT*item.area/totalArea));
+    for(let p=0;p<count&&cursor<COUNT;p++,cursor++){
+      const pick=Math.random()*item.area;
+      let lo=0,hi=item.tris.length-1;
+      while(lo<hi){const mid=(lo+hi)>>1;if(item.tris[mid].end<pick)lo=mid+1;else hi=mid;}
+      const tri=item.tris[lo];
+      const q=Math.sqrt(Math.random()),v=Math.random();
+      const wa=1-q,wb=q*(1-v),wc=q*v;
+      const k=cursor*3;
+      targets[k]=tri.a.x*wa+tri.b.x*wb+tri.c.x*wc;
+      targets[k+1]=tri.a.y*wa+tri.b.y*wb+tri.c.y*wc;
+      targets[k+2]=tri.a.z*wa+tri.b.z*wb+tri.c.z*wc;
+
+      // Start each atom on a sphere around the butterfly, not in a flat plane.
+      const z=Math.random()*2-1,angle=Math.random()*Math.PI*2,r=Math.sqrt(1-z*z),radius=2.3+Math.random()*3.8;
+      starts[k]=r*Math.cos(angle)*radius;
+      starts[k+1]=z*radius;
+      starts[k+2]=r*Math.sin(angle)*radius;
+
+      times[cursor]=7.0+Math.random()*.8;
+      durations[cursor]=1.0+Math.random()*.7;
+      const shade=.88+Math.random()*.24;
+      colors[k]=Math.min(1,item.color.r*shade);
+      colors[k+1]=Math.min(1,item.color.g*shade);
+      colors[k+2]=Math.min(1,item.color.b*shade);
+      seeds[cursor]=Math.random()*1000;
+      wings[cursor]=item.wingSide;
+    }
+  }
+
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(starts,3));
+  geometry.setAttribute('aTarget',new THREE.BufferAttribute(targets,3));
+  geometry.setAttribute('aStart',new THREE.BufferAttribute(times,1));
+  geometry.setAttribute('aDuration',new THREE.BufferAttribute(durations,1));
+  geometry.setAttribute('aColor',new THREE.BufferAttribute(colors,3));
+  geometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));
+  geometry.setAttribute('aWing',new THREE.BufferAttribute(wings,1));
+
+  const shader=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.45)}},
+    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; attribute float aWing; uniform float uTime; uniform float uPixelRatio; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position+vec3(0.0001));vec3 tangent=normalize(cross(radial,vec3(0.17,1.0,0.31)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*0.017+p*8.0;vec3 orbit=(tangent*sin(spin)+bitangent*cos(spin))*swirl*.8;vec3 pos=mix(position,aTarget,e)+orbit;float flap=sin(uTime*12.0+aSeed*.013)*.48*aWing;float cs=cos(flap),sn=sin(flap);float px=pos.x,pz=pos.z;pos.x=cs*px+sn*pz;pos.z=-sn*px+cs*pz;vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float persp=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.8+0.35*swirl)*uPixelRatio*persp,1.15,4.0);vColor=aColor;vAlpha=step(0.0,localTime)*(0.82+0.18*e);}',
+    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(.5);float d=length(uv);float core=1.0-smoothstep(.08,.46,d);float halo=1.0-smoothstep(.22,.5,d);float alpha=max(core,halo*.4)*vAlpha;if(alpha<.012)discard;gl_FragColor=vec4(vColor,alpha);}'
+  });
+
+  const flyerA=new THREE.Group(),flyerB=new THREE.Group();
+  flyerA.name='blue-butterfly-one';flyerB.name='blue-butterfly-two';
+  flyerA.scale.setScalar(1.52);flyerB.scale.setScalar(1.44);
+  bouquet.add(flyerA,flyerB);
+  flyerA.add(new THREE.Points(geometry,shader));
+  flyerB.add(new THREE.Points(geometry,shader));
+  butterfly.visible=false;
+  return {shader,flyerA,flyerB};
+}
+const butterflySystem=createButterflyParticleSystem();
+
+
 
 
 
@@ -523,7 +631,7 @@ const sourceLines=[
 '    camera = dolly_in_then_reveal_full_bouquet()'
 ];
 const countLabel=innerWidth<760?'800,000':'1,000,000';
-document.getElementById('codeHead').textContent='bouquet.py  /  '+countLabel+' live particles  /  touch-drag to rotate';
+document.getElementById('codeHead').textContent='bouquet.py  /  800k–1m flower + 1m butterfly particles'
 const linesEl=document.getElementById('codeLines');
 linesEl.innerHTML=sourceLines.map((line,i)=>{
   const safe=line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -538,7 +646,7 @@ const codeViewport=document.getElementById('codeViewport');
 
 function cameraLerp(a,b,t){return a.clone().lerp(b,THREE.MathUtils.clamp(t,0,1))}
 function smooth(a,b,t){const x=THREE.MathUtils.clamp((t-a)/(b-a),0,1);return x*x*(3-2*x)}
-let startTime=performance.now(),running=true,rotation=0,targetRotation=0,pitch=0,targetPitch=0,pointerDown=false,lastX=0,lastY=0;
+let startTime=performance.now(),rotation=0,targetRotation=0,pitch=0,targetPitch=0,pointerDown=false,lastX=0,lastY=0;
 renderer.domElement.style.touchAction='none';
 renderer.domElement.addEventListener('pointerdown',e=>{
   pointerDown=true;lastX=e.clientX;lastY=e.clientY;
@@ -557,11 +665,11 @@ document.getElementById('resetView').addEventListener('click',()=>{
   targetRotation=rotation=0;targetPitch=pitch=0;
 });
 function animate(now){
-  if(!running)return;
   requestAnimationFrame(animate);
   const t=(now-startTime)/1000;
   // The meshes remain invisible; only the dense particle surface is rendered.
   particleShader.uniforms.uTime.value=t;
+  butterflySystem.shader.uniforms.uTime.value=t;
   rotation+=(targetRotation-rotation)*.045;
   bouquet.rotation.y=rotation;
   bouquet.position.y=0;
@@ -569,6 +677,13 @@ function animate(now){
   const focusY=3.25,orbitRadius=19.0;
   camera.position.set(0,focusY+Math.sin(pitch)*orbitRadius,Math.cos(pitch)*orbitRadius);
   camera.lookAt(0,focusY,0);
+  const orbitA=t*.48,orbitB=-t*.61+2.3;
+  butterflySystem.flyerA.position.set(3.05*Math.cos(orbitA),5.35+.92*Math.sin(t*.86),2.15*Math.sin(orbitA));
+  butterflySystem.flyerA.rotation.y=-orbitA+.8;
+  butterflySystem.flyerA.rotation.z=.08*Math.sin(t*3.4);
+  butterflySystem.flyerB.position.set(2.9*Math.cos(orbitB),4.55+.82*Math.sin(t*.72+1.4),2.35*Math.sin(orbitB));
+  butterflySystem.flyerB.rotation.y=-orbitB+.8;
+  butterflySystem.flyerB.rotation.z=.08*Math.sin(t*3.1+2.1);
   const d=dustGeo.attributes.position;
   for(let i=0;i<d.count;i++){
     const y=d.getY(i)+Math.sin(t*.5+i)*.0018;
@@ -579,13 +694,7 @@ function animate(now){
   renderer.render(scene,camera);
   const maxScroll=Math.max(0,linesEl.scrollHeight-codeViewport.clientHeight);
   codeViewport.scrollTop=(t*16)%(maxScroll+Math.max(1,codeViewport.clientHeight*.4));
-  if(t>15.2){document.getElementById('replay').classList.add('show');running=false}
 }
-function play(){
-  // Reset time to send every particle back out to its spherical starting orbit.
-  startTime=performance.now();running=true;document.getElementById('replay').classList.remove('show');requestAnimationFrame(animate);
-}
-document.getElementById('replay').addEventListener('click',play);
 document.getElementById('noteBtn').addEventListener('click',()=>document.getElementById('letter').classList.add('show'));
 document.getElementById('closeNote').addEventListener('click',()=>document.getElementById('letter').classList.remove('show'));
 document.getElementById('letter').addEventListener('click',e=>{if(e.target.id==='letter')e.currentTarget.classList.remove('show')});
