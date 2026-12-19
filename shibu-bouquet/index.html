@@ -588,71 +588,48 @@ function createButterflyParticleSystem(){
   let totalArea=0;
   for(const mesh of sourceMeshes){
     mesh.updateMatrix();
-    const geo=mesh.geometry,attr=geo.attributes.position,index=geo.index;
-    const triCount=index?Math.floor(index.count/3):Math.floor(attr.count/3);
-    const tris=[];
-    let areaSum=0;
-    const mat=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
-    const baseColor=mat&&mat.color?mat.color.clone():new THREE.Color('#168cff');
-    const a=new V3(),b=new V3(),d=new V3();
-    for(let i=0;i<triCount;i++){
-      const ia=index?index.getX(i*3):i*3;
-      const ib=index?index.getX(i*3+1):i*3+1;
-      const ic=index?index.getX(i*3+2):i*3+2;
-      a.fromBufferAttribute(attr,ia).applyMatrix4(mesh.matrix);
-      b.fromBufferAttribute(attr,ib).applyMatrix4(mesh.matrix);
-      d.fromBufferAttribute(attr,ic).applyMatrix4(mesh.matrix);
-      const ar=b.clone().sub(a).cross(d.clone().sub(a)).length()*.5;
-      if(ar<1e-8)continue;
-      areaSum+=ar;
-      tris.push({a:a.clone(),b:b.clone(),c:d.clone(),end:areaSum});
-    }
-    if(areaSum>0)sampled.push({mesh,tris,area:areaSum,color:baseColor,wingSide:mesh.userData.wingSide||0});
-    totalArea+=areaSum;
+    const matrix=mesh.matrix.clone();
+    const sampler=getSurfaceSampler(mesh.geometry);
+    if(!sampler.totalArea)continue;
+    const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+    const usesVertexColor=!!sampler.colorAttr&&mats.some(m=>m&&m.vertexColors);
+    const color=(mats[0]&&mats[0].color)?mats[0].color.clone():new THREE.Color('#168cff');
+    const area=sampler.totalArea*matrixAreaScale(matrix);
+    sampled.push({mesh,matrix,sampler,area,color,usesVertexColor,wingSide:mesh.userData.wingSide||0});
+    totalArea+=area;
   }
 
-  // Each butterfly is composed of 500,000 atoms. Two animated instances share
-  // a single geometry and shader, giving one million continuously flying atoms.
-  const COUNT=500000;
-  const starts=new Float32Array(COUNT*3);
-  const targets=new Float32Array(COUNT*3);
-  const times=new Float32Array(COUNT);
-  const durations=new Float32Array(COUNT);
-  const colors=new Float32Array(COUNT*3);
-  const seeds=new Float32Array(COUNT);
-  const wings=new Float32Array(COUNT);
+  const COUNT=500000; // each butterfly uses half a million surface atoms
+  const starts=new Float32Array(COUNT*3),targets=new Float32Array(COUNT*3);
+  const times=new Float32Array(COUNT),durations=new Float32Array(COUNT);
+  const colors=new Uint8Array(COUNT*3),seeds=new Float32Array(COUNT),wings=new Float32Array(COUNT);
   let cursor=0;
+  const sample=new Float64Array(6);
 
   for(let mi=0;mi<sampled.length;mi++){
     const item=sampled[mi];
     const count=mi===sampled.length-1?COUNT-cursor:Math.max(1,Math.floor(COUNT*item.area/totalArea));
     for(let p=0;p<count&&cursor<COUNT;p++,cursor++){
-      const pick=Math.random()*item.area;
-      let lo=0,hi=item.tris.length-1;
-      while(lo<hi){const mid=(lo+hi)>>1;if(item.tris[mid].end<pick)lo=mid+1;else hi=mid;}
-      const tri=item.tris[lo];
-      const q=Math.sqrt(Math.random()),v=Math.random();
-      const wa=1-q,wb=q*(1-v),wc=q*v;
+      const tri=sampleTriangle(item.sampler,Math.random()*item.sampler.totalArea);
+      const q=Math.sqrt(Math.random()),v=Math.random(),wa=1-q,wb=q*(1-v),wc=q*v;
+      sampleSurfacePoint(item.sampler,tri,wa,wb,wc,item.matrix,sample);
       const k=cursor*3;
-      targets[k]=tri.a.x*wa+tri.b.x*wb+tri.c.x*wc;
-      targets[k+1]=tri.a.y*wa+tri.b.y*wb+tri.c.y*wc;
-      targets[k+2]=tri.a.z*wa+tri.b.z*wb+tri.c.z*wc;
-
-      // Start each atom on a sphere around the butterfly, not in a flat plane.
-      const z=Math.random()*2-1,angle=Math.random()*Math.PI*2,r=Math.sqrt(1-z*z),radius=2.3+Math.random()*3.8;
-      starts[k]=r*Math.cos(angle)*radius;
-      starts[k+1]=z*radius;
-      starts[k+2]=r*Math.sin(angle)*radius;
-
-      times[cursor]=7.0+Math.random()*.8;
-      durations[cursor]=1.0+Math.random()*.7;
-      const shade=.88+Math.random()*.24;
-      colors[k]=Math.min(1,item.color.r*shade);
-      colors[k+1]=Math.min(1,item.color.g*shade);
-      colors[k+2]=Math.min(1,item.color.b*shade);
+      targets[k]=sample[0];targets[k+1]=sample[1];targets[k+2]=sample[2];
+      const z=Math.random()*2-1,a=Math.random()*Math.PI*2,r=Math.sqrt(1-z*z),radius=2.6+Math.random()*4;
+      starts[k]=r*Math.cos(a)*radius;starts[k+1]=z*radius;starts[k+2]=r*Math.sin(a)*radius;
+      times[cursor]=6.5+Math.random()*.85;
+      durations[cursor]=1.1+Math.random()*.8;
+      const cr=item.usesVertexColor?sample[3]*item.color.r:item.color.r;
+      const cg=item.usesVertexColor?sample[4]*item.color.g:item.color.g;
+      const cb=item.usesVertexColor?sample[5]*item.color.b:item.color.b;
+      const shade=.9+Math.random()*.2;
+      colors[k]=Math.min(255,Math.round(cr*shade*255));
+      colors[k+1]=Math.min(255,Math.round(cg*shade*255));
+      colors[k+2]=Math.min(255,Math.round(cb*shade*255));
       seeds[cursor]=Math.random()*1000;
       wings[cursor]=item.wingSide;
     }
+    mesh.visible=false;
   }
 
   const geometry=new THREE.BufferGeometry();
@@ -660,27 +637,30 @@ function createButterflyParticleSystem(){
   geometry.setAttribute('aTarget',new THREE.BufferAttribute(targets,3));
   geometry.setAttribute('aStart',new THREE.BufferAttribute(times,1));
   geometry.setAttribute('aDuration',new THREE.BufferAttribute(durations,1));
-  geometry.setAttribute('aColor',new THREE.BufferAttribute(colors,3));
+  geometry.setAttribute('aColor',new THREE.BufferAttribute(colors,3,true));
   geometry.setAttribute('aSeed',new THREE.BufferAttribute(seeds,1));
   geometry.setAttribute('aWing',new THREE.BufferAttribute(wings,1));
 
-  const shader=new THREE.ShaderMaterial({
+  const makeShader=(phase)=>new THREE.ShaderMaterial({
     transparent:true,depthWrite:false,
-    uniforms:{uTime:{value:0},uPixelRatio:{value:Math.min(devicePixelRatio,1.45)}},
-    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; attribute float aWing; uniform float uTime; uniform float uPixelRatio; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position+vec3(0.0001));vec3 tangent=normalize(cross(radial,vec3(0.17,1.0,0.31)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*0.017+p*8.0;vec3 orbit=(tangent*sin(spin)+bitangent*cos(spin))*swirl*.8;vec3 pos=mix(position,aTarget,e)+orbit;float flap=sin(uTime*12.0+aSeed*.013)*.48*aWing;float cs=cos(flap),sn=sin(flap);float px=pos.x,pz=pos.z;pos.x=cs*px+sn*pz;pos.z=-sn*px+cs*pz;vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float persp=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.8+0.35*swirl)*uPixelRatio*persp,1.15,4.0);vColor=aColor;vAlpha=step(0.0,localTime)*(0.82+0.18*e);}',
-    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(.5);float d=length(uv);float core=1.0-smoothstep(.08,.46,d);float halo=1.0-smoothstep(.22,.5,d);float alpha=max(core,halo*.4)*vAlpha;if(alpha<.012)discard;gl_FragColor=vec4(vColor,alpha);}'
+    uniforms:{uTime:{value:0},uPhase:{value:phase},uPixelRatio:{value:Math.min(devicePixelRatio,1.45)}},
+    vertexShader:'attribute vec3 aTarget; attribute float aStart; attribute float aDuration; attribute vec3 aColor; attribute float aSeed; attribute float aWing; uniform float uTime; uniform float uPhase; uniform float uPixelRatio; varying vec3 vColor; varying float vAlpha; void main(){float localTime=uTime-aStart;float p=clamp(localTime/aDuration,0.0,1.0);float e=p*p*(3.0-2.0*p);vec3 radial=normalize(position+vec3(.0001));vec3 tangent=normalize(cross(radial,vec3(.2,1.0,.3)));vec3 bitangent=normalize(cross(radial,tangent));float swirl=1.0-e;float spin=aSeed*.013+p*7.0;vec3 pos=mix(position,aTarget,e)+(tangent*sin(spin)+bitangent*cos(spin))*swirl*.62;float flap=sin(uTime*20.1+uPhase+.20*sin(uTime*1.4+uPhase))*.92;float px=pos.x;pos.x=px*cos(flap);pos.z+=abs(px)*aWing*sin(flap);vec4 mv=modelViewMatrix*vec4(pos,1.0);gl_Position=projectionMatrix*mv;float persp=14.0/max(4.0,-mv.z);gl_PointSize=clamp((1.65+.28*swirl)*uPixelRatio*persp,1.1,4.2);vColor=aColor;vAlpha=step(0.0,localTime)*(.84+.16*e);}',
+    fragmentShader:'varying vec3 vColor; varying float vAlpha; void main(){vec2 uv=gl_PointCoord-vec2(.5);float d=length(uv);float core=1.0-smoothstep(.06,.46,d);float halo=1.0-smoothstep(.18,.5,d);float alpha=max(core,halo*.43)*vAlpha;if(alpha<.01)discard;gl_FragColor=vec4(vColor,alpha);}'
   });
 
   const flyerA=new THREE.Group(),flyerB=new THREE.Group();
-  flyerA.name='blue-butterfly-one';flyerB.name='blue-butterfly-two';
-  flyerA.scale.setScalar(1.52);flyerB.scale.setScalar(1.44);
+  flyerA.name='electric-blue-butterfly-one';flyerB.name='electric-blue-butterfly-two';
+  flyerA.scale.setScalar(1.17);flyerB.scale.setScalar(1.12);
   bouquet.add(flyerA,flyerB);
-  flyerA.add(new THREE.Points(geometry,shader));
-  flyerB.add(new THREE.Points(geometry,shader));
+  const shaderA=makeShader(0),shaderB=makeShader(2.1);
+  flyerA.add(new THREE.Points(geometry,shaderA));
+  flyerB.add(new THREE.Points(geometry,shaderB));
   butterfly.visible=false;
-  return {shader,flyerA,flyerB};
+  return {shaderA,shaderB,flyerA,flyerB};
 }
 const butterflySystem=createButterflyParticleSystem();
+
+
 
 
 
@@ -740,7 +720,12 @@ const sourceLines=[
 '    grow_stems_and_each_leaf()',
 '    arrange_blooms(count=30)',
 '    fill_open_spaces_with_buds()',
-'    particle_count = 800000 if mobile else 1000000',
+'    particle_count = 4000000 if mobile else 5000000',
+'    butterfly_particles_each = 500000',
+'    fill_full_3d_dome(front + left + right + rear)',
+'    wing_shape = blue_four_lobed_glowing_wings',
+'    flap = slow_asymmetric_butterfly_stroke()',
+'    flight = smooth_elliptical_orbits(never_stop=True)',
 '    origins = uniform_sphere_shell(radius=(7.5, 15.0))',
 '    for atom in particles:',
 '        target = sample_mesh_surface_area_weighted()',
@@ -751,7 +736,7 @@ const sourceLines=[
 '    camera = dolly_in_then_reveal_full_bouquet()'
 ];
 const countLabel=innerWidth<760?'800,000':'1,000,000';
-document.getElementById('codeHead').textContent='bouquet.py  /  800k–1m flower + 1m butterfly particles'
+document.getElementById('codeHead').textContent=(innerWidth<760?'5.0 million':'6.0 million')+' live particles  /  bouquet + 2 butterflies'
 const linesEl=document.getElementById('codeLines');
 linesEl.innerHTML=sourceLines.map((line,i)=>{
   const safe=line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
@@ -789,6 +774,8 @@ function animate(now){
   const t=(now-startTime)/1000;
   // The meshes remain invisible; only the dense particle surface is rendered.
   particleShader.uniforms.uTime.value=t;
+  butterflySystem.shaderA.uniforms.uTime.value=t;
+  butterflySystem.shaderB.uniforms.uTime.value=t;
   butterflySystem.shader.uniforms.uTime.value=t;
   rotation+=(targetRotation-rotation)*.045;
   bouquet.rotation.y=rotation;
@@ -797,13 +784,16 @@ function animate(now){
   const focusY=3.25,orbitRadius=19.0;
   camera.position.set(0,focusY+Math.sin(pitch)*orbitRadius,Math.cos(pitch)*orbitRadius);
   camera.lookAt(0,focusY,0);
-  const orbitA=t*.48,orbitB=-t*.61+2.3;
-  butterflySystem.flyerA.position.set(3.05*Math.cos(orbitA),5.35+.92*Math.sin(t*.86),2.15*Math.sin(orbitA));
-  butterflySystem.flyerA.rotation.y=-orbitA+.8;
-  butterflySystem.flyerA.rotation.z=.08*Math.sin(t*3.4);
-  butterflySystem.flyerB.position.set(2.9*Math.cos(orbitB),4.55+.82*Math.sin(t*.72+1.4),2.35*Math.sin(orbitB));
-  butterflySystem.flyerB.rotation.y=-orbitB+.8;
-  butterflySystem.flyerB.rotation.z=.08*Math.sin(t*3.1+2.1);
+  // Slow overlapping loops with gentle vertical bob and tangent-facing bodies.
+  const phaseA=t*.29,phaseB=t*.245+Math.PI*1.1;
+  const ax=2.85*Math.sin(phaseA),az=2.05*Math.cos(phaseA);
+  const bx=2.55*Math.sin(phaseB),bz=1.90*Math.cos(phaseB);
+  butterflySystem.flyerA.position.set(ax,5.18+.68*Math.sin(phaseA*.72+.4),az);
+  butterflySystem.flyerA.rotation.y=Math.atan2(2.85*.29*Math.cos(phaseA),-2.05*.29*Math.sin(phaseA));
+  butterflySystem.flyerA.rotation.z=.045*Math.sin(t*1.1);
+  butterflySystem.flyerB.position.set(bx,4.72+.62*Math.sin(phaseB*.68+1.0),bz);
+  butterflySystem.flyerB.rotation.y=Math.atan2(2.55*.245*Math.cos(phaseB),-1.90*.245*Math.sin(phaseB));
+  butterflySystem.flyerB.rotation.z=.04*Math.sin(t*.93+1.2);
   const d=dustGeo.attributes.position;
   for(let i=0;i<d.count;i++){
     const y=d.getY(i)+Math.sin(t*.5+i)*.0018;
