@@ -514,7 +514,10 @@ function createParticleCloud(){
   // Phone: 4m bouquet points + 2 x 500k butterfly points = 5m total.
   // Desktop: 5m bouquet points + 1m butterfly points = 6m total.
   const isMobile=innerWidth<760;
-  const PARTICLE_COUNT=isMobile?4000000:5000000;
+  const deviceMemoryGB=navigator.deviceMemory||4;
+  const PARTICLE_COUNT=isMobile
+    ? (deviceMemoryGB<=4?180000:deviceMemoryGB<=6?280000:420000)
+    : (deviceMemoryGB<=8?1200000:2200000);
   const starts=new Float32Array(PARTICLE_COUNT*3);
   const targets=new Float32Array(PARTICLE_COUNT*3);
   const times=new Float32Array(PARTICLE_COUNT);
@@ -599,7 +602,11 @@ function createButterflyParticleSystem(){
     totalArea+=area;
   }
 
-  const COUNT=500000; // each butterfly uses half a million surface atoms
+  const isMobile=innerWidth<760;
+  const deviceMemoryGB=navigator.deviceMemory||4;
+  const COUNT=isMobile
+    ? (deviceMemoryGB<=4?28000:deviceMemoryGB<=6?48000:75000)
+    : (deviceMemoryGB<=8?160000:280000); // per butterfly
   const starts=new Float32Array(COUNT*3),targets=new Float32Array(COUNT*3);
   const times=new Float32Array(COUNT),durations=new Float32Array(COUNT);
   const colors=new Uint8Array(COUNT*3),seeds=new Float32Array(COUNT),wings=new Float32Array(COUNT);
@@ -720,7 +727,9 @@ const sourceLines=[
 '    grow_stems_and_each_leaf()',
 '    arrange_blooms(count=30)',
 '    fill_open_spaces_with_buds()',
-'    particle_count = 4000000 if mobile else 5000000',
+'    flower_particles = adaptive_device_budget()',
+'    butterfly_particles_each = adaptive_device_budget()',
+'    prepare_geometry_without_blocking_mobile_startup()',
 '    butterfly_particles_each = 500000',
 '    fill_full_3d_dome(front + left + right + rear)',
 '    wing_shape = blue_four_lobed_glowing_wings',
@@ -736,7 +745,10 @@ const sourceLines=[
 '    camera = dolly_in_then_reveal_full_bouquet()'
 ];
 const countLabel=innerWidth<760?'800,000':'1,000,000';
-document.getElementById('codeHead').textContent=(innerWidth<760?'5.0 million':'6.0 million')+' live particles  /  bouquet + 2 butterflies'
+const mobileBudget=(navigator.deviceMemory||4)<=4;
+const flowerBudget=innerWidth<760?(mobileBudget?180000:(navigator.deviceMemory||6)<=6?280000:420000):((navigator.deviceMemory||8)<=8?1200000:2200000);
+const butterflyBudget=innerWidth<760?(mobileBudget?28000:(navigator.deviceMemory||6)<=6?48000:75000):((navigator.deviceMemory||8)<=8?160000:280000);
+document.getElementById('codeHead').textContent=(flowerBudget+butterflyBudget*2).toLocaleString()+' active GPU particles  /  quality matched to device'
 const linesEl=document.getElementById('codeLines');
 linesEl.innerHTML=sourceLines.map((line,i)=>{
   const safe=line.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
