@@ -1,12 +1,30 @@
-# Things — Android diary
+# Things — futuristic private daily diary
 
-A private, offline-first Android diary with a dark interface, PIN gate and AES-GCM encrypted entry titles and bodies.
+Offline Android diary with a dark futuristic interface, animated transitions, a large on-screen PIN keypad, and encrypted local storage.
+
+## Features
+- Date-based journal entries, edit/delete, and search.
+- PIN gate with a large touch keypad.
+- AES-GCM encryption for diary title/body on the device.
+- Password-encrypted `.things` backup export/import.
+- Import restores entries and the existing Things PIN on a new phone.
+- No internet permission.
+
+## Move to a new phone
+1. On the old phone, open Things → Settings → Export encrypted backup.
+2. Choose a backup password of at least 8 characters and save the `.things` file.
+3. Install Things on the new phone.
+4. On the first PIN screen, tap **Import an existing backup**.
+5. Select the backup file, enter its backup password, then confirm restore.
+6. Your diary entries and old Things PIN will be restored.
+
+The backup password is separate from your Things PIN. Keep it safe: there is no password recovery. Import replaces entries currently on the destination phone.
 
 ## Build APK
-This project is built by the GitHub Actions workflow at `.github/workflows/build-things.yml`. Open the repository Actions tab, run **Build Things APK**, then download the `Things-debug-apk` artifact from the completed run.
+Open GitHub Actions → **Build Things APK** → **Run workflow**. Download the `Things-debug-apk` artifact from the completed run.
 
-## Device
-Android 8.0 (API 26) or newer. No internet permission is requested.
-
-## Data and security
-Diary title/body data is encrypted with an Android Keystore AES-GCM key and stored in SQLite. The PIN is a local app gate hashed with PBKDF2. There is no PIN recovery or backup/export yet. Uninstalling or clearing app data removes the diary and its key. This is a debug APK build, not a Play Store release.
+## Requirements
+- Android 8.0 (API 26) or newer.
+- JDK 17, Gradle 8.9, Android Gradle Plugin 8.7.3, compile SDK 35.
+- Debug APK is for personal installation/testing, not a Play Store release.
+- Clearing app data or uninstalling without a backup removes local data and the device Keystore key.
