@@ -51,7 +51,7 @@ object Vault {
         return cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
     }
     fun decrypt(value: ByteArray): String {
-        require(value.size > 28) { "Invalid encrypted diary item" }
+        require(value.size >= 28) { "Invalid encrypted diary item" }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, value.copyOfRange(0, 12)))
         return String(cipher.doFinal(value.copyOfRange(12, value.size)), Charsets.UTF_8)
@@ -301,7 +301,7 @@ class MainActivity : Activity() {
                 java.security.SecureRandom().nextBytes(it)
                 prefs.edit().putString("salt", Base64.encodeToString(it, Base64.NO_WRAP)).apply()
             }
-        val spec = PBEKeySpec(pin.toCharArray(), salt, 180_000, 256)
+        val spec = PBEKeySpec(pin.toCharArray(), salt, 120_000, 256)
         val result = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         spec.clearPassword()
         return Base64.encodeToString(result, Base64.NO_WRAP)
