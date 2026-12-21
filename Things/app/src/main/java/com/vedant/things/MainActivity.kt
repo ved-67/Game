@@ -556,12 +556,13 @@ class MainActivity : Activity() {
         animateIn(toolbar)
 
         add(label("DATE", 10f, CYAN, true), 20)
-        lateinit var dateButton: TextView
-        dateButton = button(formatDate(selectedDay)) {
+        val dateButton = button(formatDate(selectedDay)) {
             val parts = selectedDay.split("-").map { it.toInt() }
             DatePickerDialog(this, { _, year, month, dayOfMonth ->
                 selectedDay = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, dayOfMonth)
-                dateButton.text = formatDate(selectedDay)
+                // The date control is looked up from the current editor screen after selection.
+                val dateLabel = root.getChildAt(2) as? TextView
+                dateLabel?.text = formatDate(selectedDay)
             }, parts[0], parts[1] - 1, parts[2]).show()
         }
         add(dateButton, 7)
