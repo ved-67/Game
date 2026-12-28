@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+playwright-report/
+test-results/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+android/local.properties
+.DS_Store
