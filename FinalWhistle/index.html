@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#080d12" />
+  <meta name="description" content="Final Whistle — cinematic football." />
+  <title>Final Whistle</title>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+  <div id="vignette"></div>
+  <header id="topbar"><div class="brand">FINAL <b>WHISTLE</b></div><div id="mode-label">FREE TRAINING · NIGHT SESSION</div><button id="pause-btn" class="glass small">Ⅱ</button></header>
+  <section id="menu" class="screen">
+    <div class="eyebrow">THE CITY IS YOUR PITCH</div><h1>FINAL<br><span>WHISTLE</span></h1>
+    <p class="intro">Earn your place. Own the moment.</p>
+    <div class="menu-actions">
+      <button class="primary" data-mode="training">FREE TRAINING <small>FULL 11 v 11 · OPEN PLAY</small></button>
+      <button data-mode="penalty">PENALTY SHOOTOUT <small>AIM · POWER · CURVE</small></button>
+      <button data-mode="five">FIVE-A-SIDE <small>SMALL-SIDED MATCH</small></button>
+      <button data-mode="story">CITY STORY <small>FIVE CHAPTERS</small></button>
+    </div>
+    <div class="menu-foot">A NEW FOOTBALL WORLD · BUILD 0.1</div>
+  </section>
+  <section id="pause-menu" class="screen hidden">
+    <div class="eyebrow">MATCH PAUSED</div><h2>TAKE A BREATH.</h2>
+    <label>Quality <select id="quality"><option>Low</option><option selected>Medium</option><option>High</option><option>Ultra</option></select></label>
+    <label>Camera <select id="camera-mode"><option value="broadcast">Broadcast</option><option value="follow">Player follow</option></select></label>
+    <label>Audio <input id="audio-volume" type="range" min="0" max="100" value="70"></label>
+    <button class="primary" id="resume-btn">RESUME</button><button id="menu-btn">MAIN MENU</button>
+  </section>
+  <div id="hud" class="hidden">
+    <div id="scorebar"><span>TRAINING</span><strong id="score">0 — 0</strong><span id="clock">00:00</span></div>
+    <div id="controls-hint">WASD / LEFT STICK · SHIFT SPRINT · SPACE SHOOT · E PASS · TAB SWITCH</div>
+    <div id="joystick"><div id="stick"></div></div>
+    <div id="actions"><button id="switch-btn">SWITCH</button><button id="pass-btn">PASS</button><button id="skill-btn">SKILL</button><button id="shoot-btn" class="shoot">SHOOT</button><button id="sprint-btn">SPRINT</button></div>
+    <button id="reset-btn">RESET BALL</button>
+  </div>
+  <div id="toast"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
