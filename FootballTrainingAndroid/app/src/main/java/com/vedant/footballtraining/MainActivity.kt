@@ -10,12 +10,12 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
-        setContentView(TrainingView())
+        setContentView(TrainingView(this))
     }
 }
 
 private data class Player(var x: Float, var y: Float, val team: Int, val number: Int)
-private class TrainingView : View {
+private class TrainingView(context: android.content.Context) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val players = mutableListOf<Player>()
     private var ballX = 0f; private var ballY = 0f
@@ -68,7 +68,7 @@ private class TrainingView : View {
         drawButton(c,sw*.84f,sh*.75f,sh*.055f,"SHOOT",0xffff9b32.toInt())
         drawButton(c,sw*.84f,sh*.88f,sh*.055f,"PASS",0xff3186ed.toInt())
         drawButton(c,sw*.72f,sh*.88f,sh*.055f,"SWITCH",0xff303d55.toInt())
-        drawButton(c,sw*.72f,sh*.75f,sh*.055f,if(sprint) 0xffc58a22.toInt() else 0xff303d55.toInt(),"SPRINT")
+        drawButton(c,sw*.72f,sh*.75f,sh*.055f,"SPRINT",if(sprint) 0xffc58a22.toInt() else 0xff303d55.toInt())
         // joystick
         p.color=0x66000000; c.drawCircle(joystickCx,joystickCy,sh*.09f,p)
         p.color=0xffdce8df.toInt(); c.drawCircle(joystickCx+joyX*sh*.045f,joystickCy+joyY*sh*.045f,sh*.035f,p)
