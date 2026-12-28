@@ -1,169 +1,115 @@
 using System.Collections.Generic;
 using UnityEngine;
-
 public class TrainingGroundBootstrap : MonoBehaviour
 {
-    [SerializeField] private float pitchLength = 105f;
-    [SerializeField] private float pitchWidth = 68f;
-
-    private readonly List<TrainingPlayerController> players = new List<TrainingPlayerController>();
+    [SerializeField] private float pitchLength = 105f, pitchWidth = 68f;
+    private readonly List<TrainingPlayerController> homePlayers = new List<TrainingPlayerController>();
+    private TrainingCameraFollow followCamera;
+    private TrainingHUD hud;
     private int selectedPlayer;
-
     private void Start()
     {
-        BuildPitch();
-        BuildGoals();
-        TrainingBall ball = BuildBall();
-        BuildSquads(ball);
-        BuildCamera();
+        Application.targetFrameRate = 60; Screen.sleepTimeout = SleepTimeout.NeverSleep;
+        BuildPitch(); BuildGoals(); TrainingBall ball = BuildBall(); BuildSquads(ball); BuildCamera(); BuildHud(); SelectPlayer(0);
     }
-
     private void Update()
     {
 #if UNITY_EDITOR || UNITY_STANDALONE
-        if (Input.GetKeyDown(KeyCode.Tab)) SelectNextPlayer();
+        if (Input.GetKeyDown(KeyCode.Tab) && homePlayers.Count > 0) SwitchPlayer();
 #endif
     }
-
     private void BuildPitch()
     {
         GameObject grass = GameObject.CreatePrimitive(PrimitiveType.Plane);
-        grass.name = "Training Pitch";
+        grass.name = "Full Size Training Pitch";
         grass.transform.localScale = new Vector3(pitchWidth / 10f, 1f, pitchLength / 10f);
         grass.GetComponent<Renderer>().material = MakeMaterial(new Color(0.12f, 0.34f, 0.16f));
-
-        CreateLine(new Vector3(0f, 0.025f, 0f), new Vector3(pitchWidth, 0.025f, 0.12f));
-        CreateLine(new Vector3(0f, 0.025f, -pitchLength / 2f + 16.5f), new Vector3(pitchWidth, 0.025f, 0.12f));
-        CreateLine(new Vector3(0f, 0.025f, pitchLength / 2f - 16.5f), new Vector3(pitchWidth, 0.025f, 0.12f));
-
-        GameObject centre = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-        centre.name = "Centre Circle Marker";
-        centre.transform.position = new Vector3(pitchWidth / 2f, 0.03f, 0f);
-        centre.transform.localScale = new Vector3(18.3f, 0.015f, 18.3f);
-        centre.GetComponent<Renderer>().material = MakeMaterial(new Color(0.82f, 0.9f, 0.82f));
+        Material white = MakeMaterial(new Color(0.92f, 0.96f, 0.9f));
+        Mark(new Vector3(pitchWidth/2f,.025f,0),new Vector3(pitchWidth,.045f,.12f),white);
+        Mark(new Vector3(0,.025f,0),new Vector3(.12f,.045f,pitchLength),white);
+        Mark(new Vector3(pitchWidth/2f,.025f,-pitchLength/2f),new Vector3(pitchWidth,.045f,.12f),white);
+        Mark(new Vector3(pitchWidth/2f,.025f,pitchLength/2f),new Vector3(pitchWidth,.045f,.12f),white);
+        Mark(new Vector3(pitchWidth/2f,.026f,-pitchLength/2f+16.5f),new Vector3(40.3f,.045f,.12f),white);
+        Mark(new Vector3(pitchWidth/2f,.026f,pitchLength/2f-16.5f),new Vector3(40.3f,.045f,.12f),white);
+        GameObject circle=GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        circle.name="Centre Circle Mark"; circle.transform.position=new Vector3(pitchWidth/2f,.027f,0);
+        circle.transform.localScale=new Vector3(18.3f,.008f,18.3f); circle.GetComponent<Renderer>().material=white;
     }
-
-    private void CreateLine(Vector3 position, Vector3 scale)
+    private void Mark(Vector3 p,Vector3 s,Material m)
     {
-        GameObject line = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        line.transform.position = position + new Vector3(pitchWidth / 2f, 0f, 0f);
-        line.transform.localScale = scale;
-        line.GetComponent<Renderer>().material = MakeMaterial(Color.white);
+        GameObject o=GameObject.CreatePrimitive(PrimitiveType.Cube); o.name="Pitch Marking";
+        o.transform.position=p; o.transform.localScale=s; o.GetComponent<Renderer>().material=m;
     }
-
-    private void BuildGoals()
-    {
-        BuildGoal(-pitchLength / 2f + 1f);
-        BuildGoal(pitchLength / 2f - 1f);
-    }
-
+    private void BuildGoals(){ BuildGoal(-pitchLength/2f+.8f); BuildGoal(pitchLength/2f-.8f); }
     private void BuildGoal(float z)
     {
-        float x = pitchWidth / 2f;
-        float y = 2.44f;
-        float half = 3.66f;
-        Material white = MakeMaterial(Color.white);
-        CreatePost(new Vector3(x - half, y / 2f, z), new Vector3(0.16f, y, 0.16f), white);
-        CreatePost(new Vector3(x + half, y / 2f, z), new Vector3(0.16f, y, 0.16f), white);
-        CreatePost(new Vector3(x, y, z), new Vector3(7.45f, 0.16f, 0.16f), white);
+        float x=pitchWidth/2f,h=2.44f,w=3.66f; Material m=MakeMaterial(Color.white);
+        Post(new Vector3(x-w,h/2,z),new Vector3(.16f,h,.16f),m);
+        Post(new Vector3(x+w,h/2,z),new Vector3(.16f,h,.16f),m);
+        Post(new Vector3(x,h,z),new Vector3(7.45f,.16f,.16f),m);
+        float back=z<0?2f:-2f;
+        Post(new Vector3(x-w,1.2f,z+back),new Vector3(.08f,2.4f,.08f),m);
+        Post(new Vector3(x+w,1.2f,z+back),new Vector3(.08f,2.4f,.08f),m);
     }
-
-    private void CreatePost(Vector3 position, Vector3 scale, Material material)
+    private void Post(Vector3 p,Vector3 s,Material m)
     {
-        GameObject post = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        post.transform.position = position;
-        post.transform.localScale = scale;
-        post.GetComponent<Renderer>().material = material;
+        GameObject o=GameObject.CreatePrimitive(PrimitiveType.Cube); o.name="Goal Frame";
+        o.transform.position=p; o.transform.localScale=s; o.GetComponent<Renderer>().material=m;
     }
-
     private TrainingBall BuildBall()
     {
-        GameObject obj = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        obj.name = "Football";
-        obj.transform.position = new Vector3(pitchWidth / 2f, 0.22f, 0f);
-        obj.transform.localScale = Vector3.one * 0.44f;
-        obj.GetComponent<Renderer>().material = MakeMaterial(Color.white);
-        Rigidbody body = obj.AddComponent<Rigidbody>();
-        body.mass = 0.43f;
-        body.drag = 0.08f;
-        body.angularDrag = 0.08f;
-        TrainingBall trainingBall = obj.AddComponent<TrainingBall>();
-        return trainingBall;
+        GameObject o=GameObject.CreatePrimitive(PrimitiveType.Sphere); o.name="Football";
+        o.transform.position=new Vector3(pitchWidth/2f,.22f,0); o.transform.localScale=Vector3.one*.44f;
+        o.GetComponent<Renderer>().material=MakeMaterial(Color.white); o.AddComponent<Rigidbody>();
+        return o.AddComponent<TrainingBall>();
     }
-
     private void BuildSquads(TrainingBall ball)
     {
-        Vector3[] formation =
+        Vector3[] f={
+            new Vector3(34,0,-48),new Vector3(34,0,-32),new Vector3(14,0,-21),
+            new Vector3(27,0,-24),new Vector3(41,0,-24),new Vector3(54,0,-21),
+            new Vector3(17,0,-3),new Vector3(34,0,-7),new Vector3(51,0,-3),
+            new Vector3(25,0,17),new Vector3(43,0,17)};
+        for(int team=0;team<2;team++) for(int i=0;i<f.Length;i++)
         {
-            new Vector3(34f, 0f, -44f), new Vector3(34f, 0f, -28f),
-            new Vector3(20f, 0f, -18f), new Vector3(34f, 0f, -16f),
-            new Vector3(48f, 0f, -18f), new Vector3(16f, 0f, 0f),
-            new Vector3(28f, 0f, -2f), new Vector3(40f, 0f, -2f),
-            new Vector3(52f, 0f, 0f), new Vector3(26f, 0f, 18f),
-            new Vector3(42f, 0f, 18f)
-        };
-
-        for (int team = 0; team < 2; team++)
-        {
-            for (int i = 0; i < formation.Length; i++)
-            {
-                Vector3 p = formation[i];
-                if (team == 1) p.z = -p.z;
-                CreatePlayer(p, team == 0 ? new Color(0.12f, 0.32f, 0.9f) : new Color(0.85f, 0.16f, 0.12f), ball);
-            }
+            Vector3 p=f[i]; if(team==1)p.z=-p.z;
+            Color c=team==0?new Color(.12f,.32f,.9f):new Color(.85f,.16f,.12f);
+            TrainingPlayerController pc=CreatePlayer(p,c,ball);
+            if(team==0)homePlayers.Add(pc);
         }
-
-        if (players.Count > 0) players[0].gameObject.name = "Selected Player";
     }
-
-    private void CreatePlayer(Vector3 position, Color shirtColor, TrainingBall ball)
+    private TrainingPlayerController CreatePlayer(Vector3 p,Color c,TrainingBall ball)
     {
-        GameObject player = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-        player.name = "Training Player";
-        player.transform.position = position + Vector3.up;
-        player.transform.localScale = new Vector3(0.65f, 1f, 0.65f);
-        player.GetComponent<Renderer>().material = MakeMaterial(shirtColor);
-        Destroy(player.GetComponent<Collider>());
-
-        CharacterController character = player.AddComponent<CharacterController>();
-        character.height = 2f;
-        character.radius = 0.38f;
-        TrainingPlayerController controller = player.AddComponent<TrainingPlayerController>();
-        controller.Initialize(ball);
-        players.Add(controller);
+        GameObject o=GameObject.CreatePrimitive(PrimitiveType.Capsule); o.name="Training Player";
+        o.transform.position=p+Vector3.up; o.transform.localScale=new Vector3(.65f,1,.65f);
+        o.GetComponent<Renderer>().material=MakeMaterial(c); Destroy(o.GetComponent<Collider>());
+        CharacterController cc=o.AddComponent<CharacterController>(); cc.height=2f; cc.radius=.38f;
+        TrainingPlayerController pc=o.AddComponent<TrainingPlayerController>(); pc.Initialize(ball); return pc;
     }
-
-    private void SelectNextPlayer()
-    {
-        if (players.Count == 0) return;
-        selectedPlayer = (selectedPlayer + 1) % players.Count;
-        TrainingPlayerController player = players[selectedPlayer];
-        Camera.main.transform.position = player.transform.position + new Vector3(0f, 7f, -10f);
-        Camera.main.transform.LookAt(player.transform.position + Vector3.up);
-    }
-
     private void BuildCamera()
     {
-        GameObject cameraObject = new GameObject("Training Camera");
-        Camera camera = cameraObject.AddComponent<Camera>();
-        camera.tag = "MainCamera";
-        cameraObject.transform.position = new Vector3(pitchWidth / 2f, 10f, -13f);
-        cameraObject.transform.LookAt(new Vector3(pitchWidth / 2f, 0f, 0f));
-        camera.fieldOfView = 58f;
-
-        GameObject lightObject = new GameObject("Training Sun");
-        Light sun = lightObject.AddComponent<Light>();
-        sun.type = LightType.Directional;
-        sun.intensity = 1.1f;
-        lightObject.transform.rotation = Quaternion.Euler(48f, -28f, 0f);
+        GameObject o=new GameObject("Training Camera"); Camera c=o.AddComponent<Camera>();
+        c.tag="MainCamera"; c.fieldOfView=58f; followCamera=o.AddComponent<TrainingCameraFollow>();
+        GameObject sunObject=new GameObject("Training Sun"); Light sun=sunObject.AddComponent<Light>();
+        sun.type=LightType.Directional; sun.intensity=1.15f; sunObject.transform.rotation=Quaternion.Euler(48,-28,0);
     }
-
-    private Material MakeMaterial(Color color)
+    private void BuildHud()
     {
-        Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-        if (shader == null) shader = Shader.Find("Standard");
-        Material material = new Material(shader);
-        material.color = color;
-        return material;
+        GameObject o=new GameObject("Training HUD Controller"); hud=o.AddComponent<TrainingHUD>();
+        hud.OnSwitchRequested+=SwitchPlayer;
+    }
+    private void SwitchPlayer(){ if(homePlayers.Count>0)SelectPlayer((selectedPlayer+1)%homePlayers.Count); }
+    private void SelectPlayer(int index)
+    {
+        if(homePlayers.Count==0)return; selectedPlayer=Mathf.Clamp(index,0,homePlayers.Count-1);
+        for(int i=0;i<homePlayers.Count;i++)homePlayers[i].SetControlled(i==selectedPlayer);
+        TrainingPlayerController p=homePlayers[selectedPlayer];
+        if(followCamera!=null)followCamera.SetTarget(p.transform);
+        if(hud!=null)hud.SetPlayer(p,selectedPlayer);
+    }
+    private Material MakeMaterial(Color c)
+    {
+        Shader s=Shader.Find("Universal Render Pipeline/Lit"); if(s==null)s=Shader.Find("Standard");
+        Material m=new Material(s); m.color=c; return m;
     }
 }
