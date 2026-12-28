@@ -9,6 +9,9 @@ public static class TrainingSceneBuilder
     [MenuItem("Football Training/Create Free Training Scene")]
     public static void CreateScene()
     {
+        if (!AssetDatabase.IsValidFolder("Assets/Scenes"))
+            AssetDatabase.CreateFolder("Assets", "Scenes");
+
         Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         GameObject bootstrap = new GameObject("TrainingGroundBootstrap");
         bootstrap.AddComponent<TrainingGroundBootstrap>();
