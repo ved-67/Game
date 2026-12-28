@@ -1,32 +1,35 @@
-# Football Training — Android prototype
+# Football Training — Free Training prototype
 
-An original FC Mobile-inspired free-training prototype. This is a separate Unity project scaffold inside the repository; the existing BarSense Android app remains untouched.
+Original Android football game prototype inspired by the general style of mobile football games. No EA/FC branding, protected assets, player likenesses, or licensed audio are included.
 
-## First playable milestone
-- Landscape 3D training pitch
-- 22 placeholder players (two teams)
-- One controllable player with player switching
-- Ball with Rigidbody-based kick response
-- Basic follow camera
-- Designed for later Android touch controls and APK packaging
+## Included
+- Runtime-generated full-size pitch, field markings, two goals
+- 22 placeholder players: 11 blue and 11 red
+- Switch between the 11 blue-team players
+- Smooth follow camera
+- Landscape-friendly Android touch HUD: joystick, sprint, pass, shoot, skill, switch
+- Rigidbody football with kick impulses
+- Unity Editor keyboard controls: WASD/arrows, Shift sprint, Space shoot, E pass, Tab switch
 
-## Requirements
-- Unity 2022.3 LTS or newer (3D Core template)
-- Android Build Support, Android SDK & NDK Tools, and OpenJDK modules installed through Unity Hub
+## Unity setup
+1. Install Unity 2022.3 LTS or a compatible later LTS release.
+2. Install Android Build Support, Android SDK & NDK Tools, and OpenJDK through Unity Hub.
+3. Create a new 3D Core project.
+4. Copy all C# files from Assets/Scripts into the project's Assets/Scripts folder.
+5. Create an empty GameObject named TrainingGroundBootstrap in the first scene and attach the TrainingGroundBootstrap component.
+6. Save the scene and add it to Build Settings / Build Profiles.
+7. Switch platform to Android; set orientation to Landscape Left, package ID to com.vedant.footballtraining, and architecture to ARM64.
+8. Build an APK in Unity, install it on a test phone, and test touch controls and performance.
 
-## Setup
-1. Create a new **3D Core** Unity project.
-2. Copy the C# files from `Assets/Scripts` into the same folder in the Unity project.
-3. Create an empty GameObject named `TrainingBootstrap` and attach `TrainingGroundBootstrap`.
-4. Press Play. The bootstrap creates a pitch, goals, placeholder squads, ball, and camera at runtime.
-5. Set Build Settings to Android, switch platform, set orientation to Landscape Left, and configure the package identifier before building.
+## Controls
+- Left virtual joystick: movement
+- SPRINT: hold to run
+- PASS: lower-power kick
+- SHOOT: higher-power kick
+- SKILL: angled touch
+- SWITCH: next blue-team player
 
-## Current limitations
-This is the first code scaffold, not a finished FC Mobile-scale game or a compiled APK. Player models, animations, stadium art, touch joystick UI, advanced AI, and polished ball control are follow-up milestones. The 22 players are simple runtime placeholders so the first scene can be tested without paid assets.
+The red team is currently static opposition. This is a playable-foundation scaffold, not a finished commercial game: detailed player models, rigged animations, goalkeeper and teammate AI, advanced dribbling, stadium/crowd art, sound, settings, and device optimisation still need to be developed and tested.
 
-## Controls in this scaffold
-- WASD / arrow keys: move the selected player
-- Space: kick the ball when close
-- Tab: switch to the next player
-
-Android touch controls are planned for the next milestone.
+## Build status
+Source files are committed; no APK is included because Unity compilation and on-device testing have not been run in this environment.
